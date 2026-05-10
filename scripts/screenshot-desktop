@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ -z "${DISPLAY:-}" ]]; then
+  echo "ERROR: DISPLAY is not set; cannot capture an X11 desktop." >&2
+  exit 1
+fi
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+out_dir="${1:-"$repo_root/.screenshots"}"
+mkdir -p "$out_dir"
+
+timestamp="$(date +%Y%m%d-%H%M%S)"
+out_path="$out_dir/desktop-$timestamp.png"
+
+if command -v import >/dev/null 2>&1; then
+  import -window root "$out_path"
+elif command -v xwd >/dev/null 2>&1 && command -v convert >/dev/null 2>&1; then
+  tmp_xwd="$(mktemp "${TMPDIR:-/tmp}/desktop-shot.XXXXXX.xwd")"
+  trap 'rm -f "$tmp_xwd"' EXIT
+  xwd -root -silent -out "$tmp_xwd"
+  convert "$tmp_xwd" "$out_path"
+else
+  echo "ERROR: need either ImageMagick 'import', or both 'xwd' and ImageMagick 'convert'." >&2
+  echo "Install with: sudo apt-get install -y imagemagick x11-apps" >&2
+  exit 1
+fi
+
+abs_path="$(cd "$(dirname "$out_path")" && pwd)/$(basename "$out_path")"
+echo "$abs_path"
