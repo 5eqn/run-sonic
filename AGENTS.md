@@ -31,6 +31,13 @@ Example workflow:
 - `GR00T-WholeBodyControl-main/verification/GLOSSARY.md` summarizes the major
   terms, scripts, artifact directories, and what was done across the full
   verification goal.
+- `GR00T-WholeBodyControl-main/verification/MANUAL_TEST_GUIDE.md` is the
+  entrypoint for manual VNC/X11 testing of motion tracking and velocity
+  tracking with interactive deploy keyboard control.
+- Future agents should keep durable project experience in this `AGENTS.md`:
+  record non-obvious setup constraints, failed approaches, verified commands,
+  root causes, artifact locations, and reviewer-facing entrypoints. Keep notes
+  concise and factual so later work can continue without rediscovering them.
 - Do not run overlapping MuJoCo simulations or deploy binaries. Before each pass,
   check `pgrep -af 'run_sim_loop.py|g1_deploy_onnx_ref|ffmpeg|git clone.*GR00T-WholeBody'`.
 - The Unitree MuJoCo elastic band starts enabled and strongly biases the pelvis
