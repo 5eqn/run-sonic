@@ -20,3 +20,191 @@ Example workflow:
 2. Run `./scripts/screenshot-desktop`.
 3. Open the printed PNG path with `view_image`.
 4. Judge whether the expected window/content is visibly present and correctly rendered.
+
+## SONIC Sim2Sim Notes
+
+- For future SONIC verification work, start with
+  `GR00T-WholeBodyControl-main/verification/AUDIT.md` and
+  `GR00T-WholeBodyControl-main/verification/README.md`. `AUDIT.md` maps the
+  original goal to concrete evidence, while `README.md` gives the rerun
+  commands, final metrics, artifact locations, and debugging conclusions.
+- `GR00T-WholeBodyControl-main/verification/GLOSSARY.md` summarizes the major
+  terms, scripts, artifact directories, and what was done across the full
+  verification goal.
+- Do not run overlapping MuJoCo simulations or deploy binaries. Before each pass,
+  check `pgrep -af 'run_sim_loop.py|g1_deploy_onnx_ref|ffmpeg|git clone.*GR00T-WholeBody'`.
+- The Unitree MuJoCo elastic band starts enabled and strongly biases the pelvis
+  toward z=1m. Leaving it enabled makes motion tracking look suspended and
+  worsens RMSE; lowering it with `7` can improve visual contact height but still
+  applies external force and is not a valid high-quality tracking solution.
+- A plain `9` release from the default suspended pose can make the robot
+  collapse even when deploy is sending stiff standing commands. Starting policy
+  on a sane reference before release is necessary, but the corrected macarena
+  release run still had actual fall warnings and high RMSE, so this is not
+  complete.
+- Do not start motion tracking from the default first motion. After `Init Done`,
+  select `macarena_001__A545_M` with `N` before pressing `]`/`T`; otherwise
+  deploy starts from `tired_one_leg_jumping_R_001__A359`, which produces a bad
+  tracking/release setup.
+- TensorRT policy serving was checked against ONNX Runtime on
+  `motion_macarena_release`: logged deployed actions match ONNX decoder outputs
+  with the expected one-tick logger delay and max absolute error around
+  `4.6e-05`. Current bad performance is not explained by policy inference speed
+  or TensorRT numerical mismatch.
+- Typical deploy timing on the bad macarena runs is fast enough: policy
+  inference is roughly 0.1ms, obs-to-motor is roughly 1.3ms, and LowState/IMU age
+  is usually below 20ms with occasional 35-50ms spikes. Continue looking at
+  workflow/config/grounding before blaming throughput.
+- `verification/scripts/analyze_run.py` reports both actual
+  `fall_warning_count` from simulator logs and MuJoCo `time_reset_count`. A time
+  reset without `Warning: Robot has fallen` is not by itself a fall.
+- Verify the viewer pixels with `./scripts/screenshot-desktop` plus
+  `view_image`; process liveness alone is not enough.
+- Treat high motion RMSE or velocity falls as workflow/debugging failures until
+  ruled out. In particular, check joint-order conventions before trusting an
+  error curve, and verify that deploy has reached `Init Done` before releasing
+  support or starting policy control.
+- Releasing the Unitree verification bridge immediately after `Init Done` is
+  still too early: deploy is in `WAIT_FOR_CONTROL` until the start key `]` is
+  accepted. Release support only after active control has started and timing
+  logs are appearing.
+- The verification bridge must publish G1 `LowState.motor_state` in the stock
+  Unitree/MuJoCo hardware order. A remapped LowState made deploy's `q.csv`
+  report a permuted pose even while the simulator was frozen at the default
+  standing pose, which is a controller-path failure and causes invalid release
+  behavior.
+- The stock G1 MJCF pelvis body default is z=0.793, but with SONIC's default
+  joint pose that leaves the lowest robot geom about 4.1 cm above the floor
+  (`ncon=0`). Use the verification bridge's `--support-height` ground-contact
+  default rather than releasing from a suspended pose.
+- Prefer the SONIC repo's G1 scene
+  `gear_sonic/data/robots/g1/scene_29dof.xml` for sim2sim verification. The
+  separate `unitree_mujoco` scene loads, but it is not the asset bundled with
+  the SONIC policy/deploy code.
+- In the bad `sonic_scene_macarena_probe` run, the simulator was held at
+  deploy `default_angles` while the selected macarena target's first
+  hardware-order pose differed by about 0.19 rad mean and 0.71 rad max. That
+  is a release-state mismatch before the policy has a chance to stabilize.
+- The verification MuJoCo wrapper can now seed the held pose from a reference
+  clip with `--init-reference <motion_dir>` or `SONIC_INIT_REFERENCE=<motion_dir>`
+  on `run_unitree_mujoco_logged.sh`; it also writes `lowcmd.csv` so command
+  targets, gains, torques, measured joints, and simulated controls can be
+  checked without changing stock deploy source.
+- `release_unitree_support.sh` now waits for deploy's CONTROL-state log by
+  default before touching the release file. Use `--no-wait-control-start` only
+  for a deliberate pre-control release experiment.
+- `macarena_refinit_run2` and `macarena_refinit_fastrelease` showed that
+  reference initialization fixes the initial measured-vs-target joint mismatch,
+  but the robot still falls after support release. The first LowCmd targets
+  match the held macarena pose closely, so continue debugging the simulator
+  observation/bridge semantics rather than blaming model inference speed.
+- The verification bridge now publishes primary base IMU state from free-joint
+  `qpos[3:7]`, `qvel[3:6]`, and `qacc[0:3]`, and torso IMU orientation/angular
+  velocity from `torso_link`, to match SONIC's stock MuJoCo bridge
+  `use_sensor=False` path.
+- The 43-DOF verification bridge maps the 29 body joints/actuators by name in
+  stock hardware/MJCF order and leaves Dex3 hand actuators at zero unless hand
+  topics are explicitly wired.
+- Failed `macarena_stock43_fastrelease`/`macarena_stock43_release_on_control2`
+  runs showed that freezing the entire robot during support is invalid: deploy
+  INIT/CONTROL LowCmd targets move while measured joints stay frozen, producing
+  about 0.18-0.23 rad mean command-vs-measured mismatch at release and immediate
+  collapse. The verification bridge support now pins only the floating root by
+  default so joints can follow stiff commands before release; use
+  `--pin-support-joints` only to reproduce the old frozen-body behavior.
+- `macarena_rootpin_release` with root-only support had zero simulator fall
+  warnings after release and completed macarena playback. Motion RMSE improved
+  to `joint_rmse_mean_rad=0.2186`, `lower_body_rmse_mean_rad=0.1554`,
+  `upper_body_rmse_mean_rad=0.2475`, still not final quality. Remaining work:
+  investigate upper-body error/lag and run velocity tracking with the same
+  root-only support path.
+- A no-viewer standalone simulator can run faster than realtime
+  (`wall_step_s` about 3.3ms for a 5ms step without deploy), but controlled
+  contact phases still often run below realtime. Deploy inference remains fast,
+  so bad performance is more likely bridge/physics/workflow cadence than neural
+  network serving speed.
+- `--simulate-dt 0.01` is not a valid workaround for slow wall-clock execution:
+  `macarena_dt010_long` fell and produced very high RMSE.
+- Do not wait a long time after releasing root support before pressing `T`.
+  `macarena_release_wait_before_play` drifted/collapsed and produced very high
+  RMSE. Release should happen after CONTROL starts, then playback should begin
+  promptly.
+- `release_unitree_support.sh` waits for support release via either the
+  simulator console marker or `sim_root_qpos.csv` field 18 (`support_active`)
+  becoming zero, because the console line can be delayed by tee buffering.
+- `macarena_fast_noviewer_confirm` confirmed zero fall warnings and improved
+  partial-playback RMSE (`joint_rmse_mean_rad=0.1894`, lag-aligned `0.1655`),
+  but it was not a valid full confirmation: the helper waited on buffered
+  deploy console output, released support around sim_t=79s, and the simulator
+  hit its wall-clock duration before playback completed.
+- To avoid buffered deploy-console stalls, `release_unitree_support.sh` now
+  must not treat the first `lowcmd.csv` data row as active CONTROL evidence:
+  deploy emits stiff LowCmd rows before the `]` transition, and releasing on
+  those rows makes the robot fall. Use explicit CONTROL-state text from the
+  deploy TTY, or call release only after manually sending `]`.
+- `verification/scripts/run_motion_sequence.py` drives the stock deploy binary
+  through a pseudo terminal: wait `Init Done`, send `N`, send `]`, wait for the
+  CONTROL transition text, touch the release file, wait for support inactive,
+  then send `T`. Prefer this for reproducible motion tracking runs.
+- `macarena_sequence_noviewer` completed the full macarena playback with zero
+  fall warnings and no reset; deploy timing stayed fast (`policy_us` mean about
+  121us, `obs_to_motor_us` mean about 1287us). Full-motion RMSE was
+  `joint_rmse_mean_rad=0.2012`, lower `0.1489`, upper `0.2245`, lag-aligned
+  `0.1775` with best lag `0.12s`. This is valid but still not final-quality
+  tracking.
+- `verification/scripts/run_velocity_sequence.py` keeps support active through
+  CONTROL and planner initialization, then releases and sends repeated movement
+  keys. `velocity_sequence_noviewer` (`SLOW_WALK`) had zero fall warnings and
+  good joint RMSE (`0.0966`) but only moved about 9 cm in MuJoCo, so it is more
+  a stable planner smoke test than a good velocity video.
+- `velocity_walk_noviewer` (`WALK`) had zero fall warnings, no reset, and moved
+  about 16.7 m over the run. Deploy timing remained fast (`policy_us` mean about
+  121us, planner total about 3.7ms). This fixes the prior velocity falling issue
+  without stock source changes, although the speed is aggressive and metrics
+  should be interpreted against planner root motion, not the stale fixed
+  `0.2 m/s` target used by the current metric helper.
+- No-viewer controlled sim wall-step means were close to realtime:
+  `macarena_sequence_noviewer` about 5.83ms per 5ms step and
+  `velocity_walk_noviewer` about 5.43ms per 5ms step. Combined with the deploy
+  timing above, inference speed is not the root cause of the earlier bad/falling
+  behavior.
+- `wall_step_s` in `sim_root_qpos.csv` is compute time before the wrapper sleep,
+  not total sim-vs-wall time. In active controlled runs, DDS publish/logging on
+  every 5ms physics step made the bridge run well below realtime even though
+  policy inference was fast.
+- Prefer the fastbridge cadence for final verification:
+  `--publish-every 4 --log-every 4 --cmd-log-every 4`. This keeps MuJoCo
+  physics at 200Hz while publishing/logging at 50Hz and avoids starving the
+  deploy/simulator bridge.
+- Final motion baseline `macarena_sequence_fastbridge`: full macarena playback,
+  zero simulator fall warnings, zero MuJoCo resets, active released window about
+  23.36s, `joint_rmse_mean_rad=0.1356`, lower `0.0835`, upper `0.1591`,
+  lag-aligned `0.1307` at 0.04s. Deploy timing stayed fast: policy mean about
+  120.6us and obs-to-motor mean about 1291.7us.
+- Final velocity baseline `velocity_walk_fastbridge`: WALK planner run, zero
+  simulator fall warnings, zero MuJoCo resets, active released window about
+  20.20s, root displacement about 23.06m, `joint_rmse_mean_rad=0.1140`, lower
+  `0.1370`, upper `0.0930`, lag-aligned `0.0937` at 0.08s. Deploy timing stayed
+  fast: policy mean about 119.8us and planner total mean about 3760us.
+- `verification/scripts/collect_metrics.py` now reports velocity speed against
+  the planner root-speed curve rather than a stale fixed 0.2m/s target. For the
+  final WALK run, actual root speed mean is about 1.1506m/s, aligned planner
+  root speed mean about 0.8774m/s, and absolute speed-error mean about
+  0.3125m/s.
+- Current evidence files to reference are under
+  `verification/artifacts/macarena_sequence_fastbridge/` and
+  `verification/artifacts/velocity_walk_fastbridge/`: `metrics_summary.json`,
+  `joint_rmse_curve.csv`, `tracking_error_curve.svg`, rendered MP4s, and frame
+  PNGs.
+- `verification/scripts/run_verified_sonic_sim2sim.sh` is the reviewer entry
+  point. It refuses to start if another MuJoCo/deploy/render/download process is
+  active, then runs motion, velocity, diagnostics, metrics, and offline video
+  rendering without modifying stock deploy/controller source.
+- Actual `unitree_mujoco` G1 29-DOF scene probes also pass through the same
+  stock deploy binary and DDS bridge when run with
+  `--scene /workspace/run-sonic/unitree_mujoco/unitree_robots/g1/scene_29dof.xml`.
+  `unitree_scene_motion_probe` completed macarena with zero falls/resets and
+  `joint_rmse_mean_rad=0.1339`; `unitree_scene_velocity_probe` completed WALK
+  with zero falls/resets, about 14.34m displacement, and
+  `joint_rmse_mean_rad=0.1150`. Both have rendered MP4/frame evidence under
+  their artifact directories.

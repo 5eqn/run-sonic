@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "usage: $0 <run_name> [--settle-sleep SEC] [--no-wait-control-start]"
+}
+
+run_name="${1:-}"
+if [[ -z "$run_name" || "$run_name" == "-h" || "$run_name" == "--help" ]]; then
+  usage
+  exit 1
+fi
+shift
+
+settle_sleep=2
+wait_control_start=1
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --settle-sleep)
+      settle_sleep="${2:?missing value for --settle-sleep}"
+      shift 2
+      ;;
+    --no-wait-control-start)
+      wait_control_start=0
+      shift
+      ;;
+    *)
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
+run_dir="$repo_root/verification/artifacts/$run_name"
+deploy_log="$run_dir/deploy_console.log"
+release_file="$run_dir/release_support"
+sim_log="$run_dir/sim_console.log"
+sim_root_log="$run_dir/sim_root_qpos.csv"
+
+deadline=$((SECONDS + 120))
+until [[ -f "$deploy_log" ]] && grep -q "Init Done" "$deploy_log"; do
+  if (( SECONDS >= deadline )); then
+    echo "Timed out waiting for Init Done in $deploy_log" >&2
+    exit 1
+  fi
+  sleep 0.05
+done
+
+if [[ "$wait_control_start" == "1" ]]; then
+  deadline=$((SECONDS + 120))
+  until grep -q "transitioning to CONTROL state" "$deploy_log"; do
+    if (( SECONDS >= deadline )); then
+      echo "Timed out waiting for CONTROL state in $deploy_log" >&2
+      exit 1
+    fi
+    sleep 0.05
+  done
+fi
+
+sleep "$settle_sleep"
+touch "$release_file"
+
+deadline=$((SECONDS + 30))
+until { [[ -f "$sim_log" ]] && grep -q "pre-control support released" "$sim_log"; } || \
+      { [[ -f "$sim_root_log" ]] && tail -n 20 "$sim_root_log" | awk -F, 'NR > 1 && $18 == 0 { found=1 } END { exit !found }'; }; do
+  if (( SECONDS >= deadline )); then
+    echo "Touched $release_file, but timed out waiting for simulator release log" >&2
+    exit 1
+  fi
+  sleep 0.05
+done
+
+echo "Released Unitree pre-control support via $release_file"

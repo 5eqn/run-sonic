@@ -1,1 +1,28 @@
+# local screenshots / generated UI captures
+.screenshots/
 *.png
+
+# downloaded archives
+*.zip
+
+# upstream checkouts; do not vendor them into this repo
+GR00T-WholeBodyControl-shallow/
+unitree_mujoco/
+
+# ignore the extracted GR00T checkout by default
+GR00T-WholeBodyControl-main/*
+
+# but keep our verification overlay
+!GR00T-WholeBodyControl-main/verification/
+GR00T-WholeBodyControl-main/verification/*
+
+!GR00T-WholeBodyControl-main/verification/*.md
+!GR00T-WholeBodyControl-main/verification/scripts/
+!GR00T-WholeBodyControl-main/verification/scripts/**
+
+# never commit generated logs/videos/csvs
+GR00T-WholeBodyControl-main/verification/artifacts/
+
+# Python generated files
+__pycache__/
+*.pyc
