@@ -128,7 +128,9 @@ def run_gvhmr(video: Path, output_root: Path, static_cam: bool, cpu: bool) -> Pa
         cmd.append("--static-cam")
     if cpu:
         cmd.append("--cpu")
-    _run(cmd, cwd=GVHMR_ROOT)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = f"{GVHMR_ROOT}:{env.get('PYTHONPATH', '')}"
+    _run(cmd, cwd=GVHMR_ROOT, env=env)
     pred = output_root / video.stem / "hmr4d_results.pt"
     if not pred.exists():
         raise FileNotFoundError(pred)
