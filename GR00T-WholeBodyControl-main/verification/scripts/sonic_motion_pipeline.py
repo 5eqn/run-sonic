@@ -313,6 +313,36 @@ def compare_gmr(candidate: Path, reference: Path) -> dict[str, Any]:
             "mean_abs": float(np.mean(np.abs(diff))),
             "rmse": float(np.sqrt(np.mean(diff * diff))),
         }
+    root_pos_ref = np.asarray(ref["root_pos"], dtype=np.float64)
+    root_pos_cand = np.asarray(cand["root_pos"], dtype=np.float64)
+    root_rot_ref = np.asarray(ref["root_rot"], dtype=np.float64)
+    root_rot_cand = np.asarray(cand["root_rot"], dtype=np.float64)
+    n = min(len(root_pos_ref), len(root_pos_cand), len(root_rot_ref), len(root_rot_cand))
+    if n:
+        ref_rot = R.from_quat(root_rot_ref[:n])
+        cand_rot = R.from_quat(root_rot_cand[:n])
+        raw_angle = (ref_rot.inv() * cand_rot).magnitude()
+        align = ref_rot[0] * cand_rot[0].inv()
+        cand_pos_aligned = align.apply(root_pos_cand[:n] - root_pos_cand[0]) + root_pos_ref[0]
+        aligned_pos_diff = cand_pos_aligned - root_pos_ref[:n]
+        aligned_rot_angle = (ref_rot.inv() * (align * cand_rot)).magnitude()
+        summary["root_alignment"] = {
+            "raw_rotation_angle_rad": {
+                "max": float(np.max(raw_angle)),
+                "mean": float(np.mean(raw_angle)),
+                "rmse": float(np.sqrt(np.mean(raw_angle * raw_angle))),
+            },
+            "aligned_root_pos": {
+                "max_abs": float(np.max(np.abs(aligned_pos_diff))),
+                "mean_abs": float(np.mean(np.abs(aligned_pos_diff))),
+                "rmse": float(np.sqrt(np.mean(aligned_pos_diff * aligned_pos_diff))),
+            },
+            "aligned_rotation_angle_rad": {
+                "max": float(np.max(aligned_rot_angle)),
+                "mean": float(np.mean(aligned_rot_angle)),
+                "rmse": float(np.sqrt(np.mean(aligned_rot_angle * aligned_rot_angle))),
+            },
+        }
     summary["fps"] = {"reference": float(ref["fps"]), "candidate": float(cand["fps"])}
     return summary
 
@@ -344,6 +374,9 @@ def main() -> None:
         if ref_pred.exists():
             gvhmr_pred = ref_pred
             print(f"Using reference GVHMR prediction: {gvhmr_pred}", flush=True)
+        elif (args.output_dir / "01_gvhmr_raw" / stem / "hmr4d_results.pt").exists():
+            gvhmr_pred = args.output_dir / "01_gvhmr_raw" / stem / "hmr4d_results.pt"
+            print(f"Using cached GVHMR prediction: {gvhmr_pred}", flush=True)
         else:
             gvhmr_pred = run_gvhmr(video, args.output_dir / "01_gvhmr_raw", args.static_cam, args.cpu_gvhmr)
 

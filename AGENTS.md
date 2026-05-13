@@ -215,3 +215,20 @@ Example workflow:
   with zero falls/resets, about 14.34m displacement, and
   `joint_rmse_mean_rad=0.1150`. Both have rendered MP4/frame evidence under
   their artifact directories.
+- The GVHMR/GMR overlay pipeline entrypoint is
+  `GR00T-WholeBodyControl-main/verification/scripts/sonic_motion_pipeline.py`.
+  The 2026-05-13 run produced and installed SONIC-compatible motions for all
+  `videos/*.mp4` inputs: `dance_chicken`, `dance_heart111`, `dance_maimai`,
+  `dance_phony`, and `dance_readyforit`. Reviewer-facing evidence and commands
+  are in `GR00T-WholeBodyControl-main/verification/MOTION_PIPELINE.md`.
+- `dance_chicken` GMR consistency against `motion_pipeline_reference` is strong
+  for robot DOFs (`dof_pos` RMSE about `8.24e-4` rad). Raw root pose differs by
+  a global convention flip/offset; first-frame root alignment reduces root
+  position RMSE to about `9.51e-3` m and root rotation RMSE to about `0.0272`
+  rad.
+- If `nvidia-smi` reports `Failed to initialize NVML: Unknown Error`, check
+  device access directly. In the 2026-05-13 container, both user and root got
+  `EPERM` opening `/dev/nvidiactl` and `/dev/nvidia0` with `O_RDWR`, so the
+  issue was container device policy rather than Python/CUDA packages. The
+  pipeline can still run via `--cpu-gvhmr`, but the long GVHMR videos take much
+  longer.
