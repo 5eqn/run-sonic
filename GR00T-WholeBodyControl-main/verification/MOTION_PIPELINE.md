@@ -96,6 +96,41 @@ The raw root pose differs by a global convention flip/offset. After first-frame
 root alignment, root position RMSE is `0.009510708060253129` and root rotation
 angle RMSE is `0.02718215276706778` radians.
 
+## Motion Tracking Baseline
+
+The first 2026-05-13 sim2sim baseline for `dance_chicken` was intentionally run
+before applying motion-pipeline fixes:
+
+```bash
+.venv_sim/bin/python verification/scripts/run_motion_sequence.py \
+  dance_chicken_baseline_releaseproof \
+  --duration 140 \
+  --no-viewer \
+  --motion-name dance_chicken \
+  --init-reference "$PWD/gear_sonic_deploy/reference/example/dance_chicken" \
+  --startup-timeout 180 \
+  --playback-timeout 120 \
+  --publish-every 4 --log-every 4 --cmd-log-every 4
+```
+
+Evidence:
+
+- `verification/artifacts/dance_chicken_baseline_releaseproof/sequence_events.csv`
+  proves ordering: deploy reached CONTROL, support was released and confirmed
+  with `support_active=0`, then `T` was sent and playback began.
+- `fall_warning_count: 1189`
+- `time_reset_count: 0`
+- `joint_rmse_mean_rad: 0.9271`
+- `lower_body_rmse_mean_rad: 0.8296`
+- `upper_body_rmse_mean_rad: 0.9825`
+- `planned_root_speed_mean_mps: 0.5893`, max `2.5353`
+
+The same release-order proof was rerun for the known-good macarena control path:
+`verification/artifacts/macarena_sequence_releaseproof/` completed
+`macarena_001__A545_M` with zero falls/resets and `joint_rmse_mean_rad=0.1368`
+(`lag_aligned_joint_rmse_mean_rad=0.1313` at `0.04 s`). This confirms the
+verification workflow is still valid while `dance_chicken` remains chaotic.
+
 ## Runtime Note
 
 During this run, `nvidia-smi` failed with `Failed to initialize NVML: Unknown

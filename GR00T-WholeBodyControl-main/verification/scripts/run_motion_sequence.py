@@ -9,10 +9,12 @@ the verification root support only after the deploy process reports CONTROL.
 from __future__ import annotations
 
 import argparse
+import csv
 import fcntl
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import signal
 import subprocess
@@ -56,12 +58,31 @@ def terminate(proc: subprocess.Popen, name: str, timeout_s: float = 10.0) -> Non
         proc.wait(timeout=timeout_s)
 
 
+def loaded_motion_names(console_buffer: str) -> list[str]:
+    return re.findall(r"Loaded ([^\r\n]+?) \(\d+ timesteps\)", console_buffer)
+
+
+def latest_support_status(sim_root_log: Path) -> tuple[str, str]:
+    if not sim_root_log.exists():
+        return "", ""
+    try:
+        lines = sim_root_log.read_text().splitlines()
+    except OSError:
+        return "", ""
+    for line in reversed(lines[1:]):
+        parts = line.split(",")
+        if len(parts) >= 18:
+            return parts[1], parts[17]
+    return "", ""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("run_name")
     parser.add_argument("--duration", type=float, default=240.0)
     parser.add_argument("--no-viewer", action="store_true")
     parser.add_argument("--motion-next-count", type=int, default=1)
+    parser.add_argument("--motion-name", help="Select this loaded motion by name before CONTROL")
     parser.add_argument("--init-reference", type=Path, required=True)
     parser.add_argument("--startup-timeout", type=float, default=160.0)
     parser.add_argument("--playback-timeout", type=float, default=180.0)
@@ -71,6 +92,27 @@ def main() -> int:
     artifact_dir = repo_root / "verification" / "artifacts" / args.run_name
     release_file = artifact_dir / "release_support"
     sim_root_log = artifact_dir / "sim_root_qpos.csv"
+    event_log = artifact_dir / "sequence_events.csv"
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    event_f = event_log.open("w", newline="")
+    event_writer = csv.writer(event_f)
+    event_writer.writerow(
+        ["event", "monotonic_s", "wall_time_s", "sim_time_s", "support_active", "detail"]
+    )
+
+    def log_event(event: str, detail: str = "") -> None:
+        sim_time_s, support_active = latest_support_status(sim_root_log)
+        event_writer.writerow(
+            [
+                event,
+                f"{time.monotonic():.9f}",
+                f"{time.time():.9f}",
+                sim_time_s,
+                support_active,
+                detail,
+            ]
+        )
+        event_f.flush()
 
     sim_cmd = [
         str(repo_root / "verification" / "scripts" / "run_unitree_mujoco_logged.sh"),
@@ -127,8 +169,10 @@ def main() -> int:
     def send_key(key: str, label: str) -> None:
         os.write(master_fd, key.encode())
         print(f"[sequence] sent {label}")
+        log_event(f"sent_key_{label}", f"key={key!r}")
 
     try:
+        log_event("sequence_start", f"run_name={args.run_name}")
         while True:
             if deploy_proc.poll() is not None:
                 raise RuntimeError(f"deploy exited before sequence completed: {deploy_proc.returncode}")
@@ -157,27 +201,49 @@ def main() -> int:
 
             if not saw_init and "Init Done" in buffer:
                 saw_init = True
-                for _ in range(args.motion_next_count):
+                log_event("deploy_init_done")
+                motion_next_count = args.motion_next_count
+                if args.motion_name:
+                    names = loaded_motion_names(buffer)
+                    if args.motion_name not in names:
+                        raise RuntimeError(
+                            f"Motion {args.motion_name!r} was not loaded. Loaded motions: {names}"
+                        )
+                    motion_next_count = names.index(args.motion_name)
+                    print(
+                        f"[sequence] selecting motion {args.motion_name} "
+                        f"at index {motion_next_count}"
+                    )
+                    log_event(
+                        "motion_selected",
+                        f"name={args.motion_name};index={motion_next_count};loaded={names}",
+                    )
+                for _ in range(motion_next_count):
                     send_key("N", "N")
                     time.sleep(0.2)
                 send_key("]", "]")
 
             if saw_init and not saw_control and "transitioning to CONTROL state" in buffer:
                 saw_control = True
+                log_event("control_state_observed")
                 release_file.parent.mkdir(parents=True, exist_ok=True)
                 release_file.touch()
                 print(f"[sequence] touched {release_file}")
+                log_event("release_file_touched", str(release_file))
                 wait_support_released(sim_root_log, timeout_s=30.0)
                 print("[sequence] support released")
+                log_event("support_release_confirmed")
                 send_key("T", "T")
                 playback_deadline = time.monotonic() + args.playback_timeout
 
             if saw_control and not saw_playing and "Playing motion" in buffer:
                 saw_playing = True
+                log_event("motion_playing_observed")
 
             if saw_playing and "completed." in buffer:
                 saw_complete = True
                 print("[sequence] motion completed")
+                log_event("motion_completed")
                 break
 
         os.write(master_fd, b"\x03")
@@ -187,6 +253,7 @@ def main() -> int:
         return 0 if saw_complete else 1
     except Exception as exc:
         print(f"[sequence] failed: {exc}", file=sys.stderr)
+        log_event("sequence_failed", repr(exc))
         try:
             os.write(master_fd, b"\x03")
         except OSError:
@@ -196,6 +263,7 @@ def main() -> int:
         return 1
     finally:
         os.close(master_fd)
+        event_f.close()
 
 
 if __name__ == "__main__":

@@ -226,6 +226,16 @@ Example workflow:
   a global convention flip/offset; first-frame root alignment reduces root
   position RMSE to about `9.51e-3` m and root rotation RMSE to about `0.0272`
   rad.
+- `verification/scripts/run_motion_sequence.py` now supports `--motion-name`
+  and writes `sequence_events.csv`. Use that file to prove the required order:
+  CONTROL observed, release file touched, `support_active=0` confirmed from
+  `sim_root_qpos.csv`, then `T` sent and playback observed.
+- Fresh `macarena_sequence_releaseproof` verified the known-good path still
+  works with named selection and release proof: zero falls/resets,
+  `joint_rmse_mean_rad=0.1368`, lag-aligned `0.1313`.
+- Baseline `dance_chicken_baseline_releaseproof` used the same release proof and
+  still failed badly after release: 1189 fall warnings, no time reset,
+  `joint_rmse_mean_rad=0.9271`. This is the current chaotic baseline to beat.
 - If `nvidia-smi` reports `Failed to initialize NVML: Unknown Error`, check
   device access directly. In the 2026-05-13 container, both user and root got
   `EPERM` opening `/dev/nvidiactl` and `/dev/nvidia0` with `O_RDWR`, so the

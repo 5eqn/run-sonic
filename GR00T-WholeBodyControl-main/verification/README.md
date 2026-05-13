@@ -57,9 +57,15 @@ Motion tracking:
   macarena_sequence_fastbridge \
   --duration 240 \
   --no-viewer \
+  --motion-name macarena_001__A545_M \
   --init-reference "$PWD/gear_sonic_deploy/reference/example/macarena_001__A545_M" \
   --publish-every 4 --log-every 4 --cmd-log-every 4
 ```
+
+`run_motion_sequence.py` also writes `sequence_events.csv` in each artifact
+directory. Use it to prove ordering: the valid sequence is
+`control_state_observed`, `release_file_touched`, `support_release_confirmed`
+with `support_active=0`, `sent_key_T`, then `motion_playing_observed`.
 
 Velocity tracking:
 
@@ -104,6 +110,29 @@ Motion tracking results:
 - `lag_aligned_joint_rmse_mean_rad: 0.1307` at `0.04 s`
 - deploy policy mean: about `120.6 us`
 - obs-to-motor mean: about `1291.7 us`
+
+Fresh release-order confirmation on 2026-05-13:
+
+- Run: `verification/artifacts/macarena_sequence_releaseproof/`
+- Selected by name: `macarena_001__A545_M`
+- `sequence_events.csv` confirms CONTROL was observed before support release,
+  and `T` was sent only after `support_active=0`.
+- `fall_warning_count: 0`
+- `time_reset_count: 0`
+- `joint_rmse_mean_rad: 0.1368`
+- `lag_aligned_joint_rmse_mean_rad: 0.1313` at `0.04 s`
+
+Dance-motion failure baseline on 2026-05-13:
+
+- Run: `verification/artifacts/dance_chicken_baseline_releaseproof/`
+- Selected by name: `dance_chicken`
+- `sequence_events.csv` confirms CONTROL was observed before support release,
+  and `T` was sent only after `support_active=0`.
+- `fall_warning_count: 1189`
+- `time_reset_count: 0`
+- `joint_rmse_mean_rad: 0.9271`
+- `lag_aligned_joint_rmse_mean_rad: 0.9271`
+- `planned_root_speed_mean_mps: 0.5893`, max `2.5353`
 
 Velocity tracking results:
 
