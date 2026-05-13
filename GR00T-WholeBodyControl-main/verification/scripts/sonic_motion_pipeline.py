@@ -27,7 +27,7 @@ import mujoco
 import numpy as np
 import smplx
 import torch
-from scipy.spatial.transform import Rotation as R
+from scipy.spatial.transform import Rotation as R, Slerp
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -39,6 +39,7 @@ SONIC_REFERENCE_DIR = SONIC_ROOT / "gear_sonic_deploy" / "reference" / "example"
 SONIC_G1_XML = SONIC_ROOT / "gear_sonic_deploy" / "g1" / "g1_29dof.xml"
 GMR_G1_XML = GMR_ROOT / "assets" / "unitree_g1" / "g1_mocap_29dof.xml"
 GMR_SMPLX_BODY_MODELS = GMR_ROOT / "assets" / "body_models"
+SONIC_PLAYBACK_HZ = 50.0
 
 BODY_INDEXES = np.array([0, 4, 10, 18, 5, 11, 19, 9, 16, 22, 28, 17, 23, 29], dtype=np.int64)
 
@@ -70,6 +71,37 @@ def _finite_diff(values: np.ndarray, fps: float) -> np.ndarray:
     if len(values) <= 1:
         return np.zeros_like(values)
     return np.gradient(values, 1.0 / fps, axis=0, edge_order=1)
+
+
+def _resample_linear(values: np.ndarray, source_fps: float, target_fps: float) -> np.ndarray:
+    values = np.asarray(values, dtype=np.float64)
+    if len(values) <= 1 or abs(source_fps - target_fps) < 1e-9:
+        return values.copy()
+    duration_s = (len(values) - 1) / source_fps
+    new_frames = int(round(duration_s * target_fps)) + 1
+    old_t = np.arange(len(values), dtype=np.float64) / source_fps
+    new_t = np.arange(new_frames, dtype=np.float64) / target_fps
+    new_t[-1] = old_t[-1]
+    out = np.empty((new_frames, values.shape[1]), dtype=np.float64)
+    for col in range(values.shape[1]):
+        out[:, col] = np.interp(new_t, old_t, values[:, col])
+    return out
+
+
+def _resample_quat_xyzw(quat_xyzw: np.ndarray, source_fps: float, target_fps: float) -> np.ndarray:
+    quat_xyzw = np.asarray(quat_xyzw, dtype=np.float64)
+    if len(quat_xyzw) <= 1 or abs(source_fps - target_fps) < 1e-9:
+        return quat_xyzw.copy()
+    duration_s = (len(quat_xyzw) - 1) / source_fps
+    new_frames = int(round(duration_s * target_fps)) + 1
+    old_t = np.arange(len(quat_xyzw), dtype=np.float64) / source_fps
+    new_t = np.arange(new_frames, dtype=np.float64) / target_fps
+    new_t[-1] = old_t[-1]
+    q = quat_xyzw.copy()
+    for i in range(1, len(q)):
+        if float(np.dot(q[i - 1], q[i])) < 0.0:
+            q[i] *= -1.0
+    return Slerp(old_t, R.from_quat(q))(new_t).as_quat()
 
 
 def _quat_wxyz_to_xyzw(q: np.ndarray) -> np.ndarray:
@@ -197,9 +229,10 @@ def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, inst
     with gmr_pkl.open("rb") as f:
         motion = pickle.load(f)
     fps = float(motion["fps"])
-    root_pos = np.asarray(motion["root_pos"], dtype=np.float64)
-    root_quat_wxyz = _quat_xyzw_to_wxyz(np.asarray(motion["root_rot"], dtype=np.float64))
-    dof_pos = np.asarray(motion["dof_pos"], dtype=np.float64)
+    root_pos = _resample_linear(np.asarray(motion["root_pos"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
+    root_rot_xyzw = _resample_quat_xyzw(np.asarray(motion["root_rot"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
+    root_quat_wxyz = _quat_xyzw_to_wxyz(root_rot_xyzw)
+    dof_pos = _resample_linear(np.asarray(motion["dof_pos"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
     frames = dof_pos.shape[0]
 
     model = mujoco.MjModel.from_xml_path(str(GMR_G1_XML))
@@ -215,9 +248,9 @@ def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, inst
         body_pos[i] = data.xpos[body_ids]
         body_quat[i] = data.xquat[body_ids]
 
-    joint_vel = _finite_diff(dof_pos, fps)
-    body_lin_vel = _finite_diff(body_pos, fps)
-    body_ang_vel = _angular_velocity_wxyz(body_quat, fps)
+    joint_vel = _finite_diff(dof_pos, SONIC_PLAYBACK_HZ)
+    body_lin_vel = _finite_diff(body_pos, SONIC_PLAYBACK_HZ)
+    body_ang_vel = _angular_velocity_wxyz(body_quat, SONIC_PLAYBACK_HZ)
 
     motion_dir = output_dir / motion_name
     _write_csv(motion_dir / "joint_pos.csv", dof_pos, [f"joint_{i}" for i in range(dof_pos.shape[1])])
@@ -247,7 +280,8 @@ def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, inst
     (motion_dir / "info.txt").write_text(
         f"Motion Information: {motion_name}\n"
         "==================================================\n\n"
-        f"fps: {fps}\nframes: {frames}\nsource_pkl: {gmr_pkl}\n"
+        f"source_fps: {fps}\nsonic_playback_hz: {SONIC_PLAYBACK_HZ}\nframes: {frames}\nsource_pkl: {gmr_pkl}\n"
+        f"velocity_hz: {SONIC_PLAYBACK_HZ}\n"
     )
 
     if install:
@@ -354,10 +388,14 @@ def main() -> None:
     parser.add_argument("--reference-dir", type=Path, default=REPO_ROOT / "motion_pipeline_reference" / "test_run")
     parser.add_argument("--only", nargs="*", default=None, help="Video stems to process")
     parser.add_argument("--install", action="store_true", help="Install SONIC CSV folders into reference/example")
+    parser.add_argument("--motion-name-suffix", default="", help="Suffix for installed/generated SONIC motion names")
     parser.add_argument("--render", action="store_true", help="Render G1 retargeted videos")
     parser.add_argument("--cpu-gvhmr", action="store_true", help="Force GVHMR CPU fallback")
     parser.add_argument("--static-cam", action="store_true", help="Pass -s to GVHMR")
     args = parser.parse_args()
+    args.videos_dir = args.videos_dir.resolve()
+    args.output_dir = args.output_dir.resolve()
+    args.reference_dir = args.reference_dir.resolve()
 
     videos = sorted(args.videos_dir.glob("*.mp4"))
     if args.only:
@@ -382,12 +420,14 @@ def main() -> None:
 
         gmr_pkl = args.output_dir / "04_gmr_robot" / f"{stem}_smpl.pkl"
         retarget_gvhmr_to_gmr(gvhmr_pred, gmr_pkl)
-        sonic_dir = convert_gmr_to_sonic(gmr_pkl, stem, args.output_dir / "sonic_reference", args.install)
+        motion_name = f"{stem}{args.motion_name_suffix}"
+        sonic_dir = convert_gmr_to_sonic(gmr_pkl, motion_name, args.output_dir / "sonic_reference", args.install)
 
         record: dict[str, Any] = {
             "video": str(video),
             "gvhmr_pred": str(gvhmr_pred),
             "gmr_pkl": str(gmr_pkl),
+            "sonic_motion_name": motion_name,
             "sonic_motion_dir": str(sonic_dir),
         }
         if args.render:

@@ -131,6 +131,83 @@ The same release-order proof was rerun for the known-good macarena control path:
 (`lag_aligned_joint_rmse_mean_rad=0.1313` at `0.04 s`). This confirms the
 verification workflow is still valid while `dance_chicken` remains chaotic.
 
+## 50 Hz Field Fix and CUDA GVHMR Checks
+
+The stock SONIC converter expects already-computed pickle fields
+`joint_vel`, `body_lin_vel_w`, and `body_ang_vel_w`. GMR output only contains
+`fps`, `root_pos`, `root_rot`, and `dof_pos`, so the overlay pipeline computes
+the missing fields outside stock deploy/controller code.
+
+Stock reference CSVs match SONIC's 50 Hz playback convention more closely than
+30 FPS finite differences. The pipeline now resamples GMR root pose and joint
+positions to 50 Hz, then recomputes joint/body velocities at 50 Hz.
+
+Verification-only output:
+
+- `GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/dance_chicken_50hz`
+- `joint_vel_rmse_vs_fd50: ~1.0e-5`
+- `body_lin_vel_rmse_vs_fd50: ~1.0e-5`
+
+Sim result:
+
+- Run: `verification/artifacts/dance_chicken_50hz_releaseproof/`
+- Release proof: CONTROL observed, support release confirmed with
+  `support_active=0`, then `T` sent and playback observed.
+- `fall_warning_count: 1737`
+- `time_reset_count: 1`
+- `joint_rmse_mean_rad: 0.8079`
+- `planned_root_speed_mean_mps: 0.3477`, max `1.5149`
+
+This confirms that fixing velocity and other computed fields is necessary but
+not sufficient. The remaining failure is in the generated GVHMR/GMR motion
+quality/convention, not in stock SONIC source.
+
+`dance_chicken` scale was compared against stock motions before trying scale
+sanitization. It is not unusually large: `walking_quip_360_R_002__A428_M` has
+about `4.98 m` XY range versus `1.67 m` for `dance_chicken_50hz`, and
+`dance_readyforit` has about `4.53 m` XY range. The generated clip's joint
+sharpness is high, but its global path scale is not the root explanation.
+
+A CUDA/static-camera-off GVHMR attempt was run with:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 MUJOCO_GL=egl .venv_motion/bin/python \
+  GR00T-WholeBodyControl-main/verification/scripts/sonic_motion_pipeline.py \
+  --only dance_chicken \
+  --output-dir /workspace/run-sonic/motion_pipeline_out/sonic_pipeline_dynamic_cuda \
+  --reference-dir /workspace/run-sonic/motion_pipeline_out/does_not_exist \
+  --install --motion-name-suffix _dynamic_cuda
+```
+
+It failed before GMR in GVHMR visual odometry:
+`AttributeError: 'NoneType' object has no attribute 'matrix'` from
+`solver_two_view.py`, where the two-view solver returned no camera transform.
+
+The CUDA/static-camera-on workflow succeeds and is much faster than the CPU
+fallback:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 MUJOCO_GL=egl .venv_motion/bin/python \
+  GR00T-WholeBodyControl-main/verification/scripts/sonic_motion_pipeline.py \
+  --only dance_chicken \
+  --output-dir /workspace/run-sonic/motion_pipeline_out/sonic_pipeline_static_cuda \
+  --reference-dir /workspace/run-sonic/motion_pipeline_out/does_not_exist \
+  --install --motion-name-suffix _static_cuda --static-cam
+```
+
+It installed `dance_chicken_static_cuda`; GVHMR preprocessing/model output
+completed in about 80 seconds on an RTX 3090. The resulting motion is close to
+the prior 50 Hz static-camera clip (`joint_pos` RMSE about `0.0163 rad`) and
+still fails sim2sim:
+
+- Run: `verification/artifacts/dance_chicken_static_cuda_releaseproof/`
+- Release proof: CONTROL observed, support release confirmed with
+  `support_active=0`, then `T` sent and playback observed.
+- `fall_warning_count: 2285`
+- `time_reset_count: 0`
+- `joint_rmse_mean_rad: 0.8687`
+- `planned_root_speed_mean_mps: 0.3505`, max `1.5708`
+
 ## Runtime Note
 
 During this run, `nvidia-smi` failed with `Failed to initialize NVML: Unknown

@@ -134,6 +134,31 @@ Dance-motion failure baseline on 2026-05-13:
 - `lag_aligned_joint_rmse_mean_rad: 0.9271`
 - `planned_root_speed_mean_mps: 0.5893`, max `2.5353`
 
+Generated-motion follow-up on 2026-05-13:
+
+- `dance_chicken_50hz` fixes the overlay pipeline's velocity convention by
+  resampling GMR output to SONIC's 50 Hz playback and recomputing joint/body
+  velocities at 50 Hz. Its velocity CSVs match 50 Hz finite differences
+  (`~1e-5` RMSE), but the sim still failed:
+  `verification/artifacts/dance_chicken_50hz_releaseproof/` had 1737 fall
+  warnings, one time reset, and `joint_rmse_mean_rad: 0.8079`.
+- `dance_chicken` path scale is not exceptional versus stock motions:
+  `walking_quip_360_R_002__A428_M` has about `4.98 m` XY range and
+  `dance_readyforit` about `4.53 m`, versus about `1.67 m` for
+  `dance_chicken_50hz`.
+- CUDA GVHMR with static camera off failed before GMR in visual odometry:
+  the two-view solver returned no camera transform
+  (`AttributeError: 'NoneType' object has no attribute 'matrix'`).
+- CUDA GVHMR with static camera on completed and installed
+  `dance_chicken_static_cuda` in about 80 seconds for the GVHMR preprocessing
+  and model stage. It is close to the prior 50 Hz static-camera motion and also
+  failed sim2sim:
+  `verification/artifacts/dance_chicken_static_cuda_releaseproof/` had 2285
+  fall warnings, no time reset, and `joint_rmse_mean_rad: 0.8687`.
+- Both failed dance runs have `sequence_events.csv` proof that CONTROL was
+  observed before support release, support release was confirmed with
+  `support_active=0`, and `T` was sent only after release.
+
 Velocity tracking results:
 
 - `fall_warning_count: 0`

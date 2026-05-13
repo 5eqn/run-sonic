@@ -236,6 +236,29 @@ Example workflow:
 - Baseline `dance_chicken_baseline_releaseproof` used the same release proof and
   still failed badly after release: 1189 fall warnings, no time reset,
   `joint_rmse_mean_rad=0.9271`. This is the current chaotic baseline to beat.
+- `dance_chicken_50hz` fixed the overlay velocity/field convention by
+  resampling GMR output to SONIC's 50Hz playback and recomputing joint/body
+  velocities at 50Hz (`joint_vel` and `body_lin_vel` RMSE vs 50Hz finite
+  difference about `1e-5`), but it still failed sim2sim:
+  `dance_chicken_50hz_releaseproof` had 1737 fall warnings, one time reset, and
+  `joint_rmse_mean_rad=0.8079`. This documents that velocity/field computation
+  alone is not sufficient.
+- Do not assume `dance_chicken` fails because its path scale is too large:
+  `walking_quip_360_R_002__A428_M` has about `4.98m` XY range and
+  `dance_readyforit` about `4.53m`, versus about `1.67m` for
+  `dance_chicken_50hz`. The failure is more likely inside the generated
+  GVHMR/GMR pose/root convention or motion quality.
+- CUDA GVHMR is available again on 2026-05-13. Static-camera-on CUDA generation
+  for `dance_chicken_static_cuda` completed quickly and installed a separate
+  selectable clip, but sim still failed:
+  `dance_chicken_static_cuda_releaseproof` had 2285 fall warnings and
+  `joint_rmse_mean_rad=0.8687`. Static-camera-off CUDA generation failed before
+  GMR in GVHMR visual odometry because the two-view solver returned no camera
+  transform (`NoneType.matrix` in `solver_two_view.py`).
+- `sonic_motion_pipeline.py` resolves `--output-dir`/`--reference-dir` to
+  absolute paths and supports `--motion-name-suffix`; use this to install
+  generated variants as separate selectable clips without overwriting previous
+  evidence.
 - If `nvidia-smi` reports `Failed to initialize NVML: Unknown Error`, check
   device access directly. In the 2026-05-13 container, both user and root got
   `EPERM` opening `/dev/nvidiactl` and `/dev/nvidia0` with `O_RDWR`, so the
