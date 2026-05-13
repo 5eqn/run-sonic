@@ -287,6 +287,13 @@ def render_gmr_motion(gmr_pkl: Path, out_mp4: Path, width: int = 960, height: in
 
 
 def compare_gmr(candidate: Path, reference: Path) -> dict[str, Any]:
+    # The provided reference pickle was created with NumPy 2.x, whose pickle
+    # module paths use numpy._core. GVHMR pins NumPy 1.23, so provide aliases.
+    import numpy.core as numpy_core
+    import numpy.core.multiarray as numpy_multiarray
+
+    sys.modules.setdefault("numpy._core", numpy_core)
+    sys.modules.setdefault("numpy._core.multiarray", numpy_multiarray)
     with candidate.open("rb") as f:
         cand = pickle.load(f)
     with reference.open("rb") as f:
