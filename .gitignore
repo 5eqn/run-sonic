@@ -8,6 +8,8 @@
 # upstream checkouts; do not vendor them into this repo
 GR00T-WholeBodyControl-shallow/
 unitree_mujoco/
+external_GMR/
+external_GVHMR/
 
 # ignore the extracted GR00T checkout by default
 GR00T-WholeBodyControl-main/*
@@ -26,3 +28,10 @@ GR00T-WholeBodyControl-main/verification/artifacts/
 # Python generated files
 __pycache__/
 *.pyc
+
+# Resource
+videos
+motion_pipeline_reference
+checkpoints
+.venv_motion/
+motion_pipeline_out/
