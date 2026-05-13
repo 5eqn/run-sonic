@@ -15,6 +15,7 @@ import csv
 import json
 import os
 import pickle
+import re
 import shutil
 import subprocess
 import sys
@@ -36,9 +37,16 @@ GMR_ROOT = REPO_ROOT / "external_GMR"
 DEFAULT_OUT = REPO_ROOT / "motion_pipeline_out" / "sonic_pipeline"
 SONIC_REFERENCE_DIR = SONIC_ROOT / "gear_sonic_deploy" / "reference" / "example"
 SONIC_G1_XML = SONIC_ROOT / "gear_sonic_deploy" / "g1" / "g1_29dof.xml"
+GMR_G1_XML = GMR_ROOT / "assets" / "unitree_g1" / "g1_mocap_29dof.xml"
 GMR_SMPLX_BODY_MODELS = GMR_ROOT / "assets" / "body_models"
 
 BODY_INDEXES = np.array([0, 4, 10, 18, 5, 11, 19, 9, 16, 22, 28, 17, 23, 29], dtype=np.int64)
+
+
+def _sonic_body_names() -> list[str]:
+    text = SONIC_G1_XML.read_text()
+    names = re.findall(r'<body[^>]*name="([^"]+)"', text)
+    return [names[i] for i in BODY_INDEXES]
 
 
 def _run(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
@@ -192,8 +200,9 @@ def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, inst
     dof_pos = np.asarray(motion["dof_pos"], dtype=np.float64)
     frames = dof_pos.shape[0]
 
-    model = mujoco.MjModel.from_xml_path(str(SONIC_G1_XML))
+    model = mujoco.MjModel.from_xml_path(str(GMR_G1_XML))
     data = mujoco.MjData(model)
+    body_ids = np.array([model.body(name).id for name in _sonic_body_names()], dtype=np.int32)
     body_pos = np.zeros((frames, len(BODY_INDEXES), 3), dtype=np.float64)
     body_quat = np.zeros((frames, len(BODY_INDEXES), 4), dtype=np.float64)
     for i in range(frames):
@@ -201,7 +210,6 @@ def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, inst
         data.qpos[3:7] = root_quat_wxyz[i]
         data.qpos[7 : 7 + dof_pos.shape[1]] = dof_pos[i]
         mujoco.mj_forward(model, data)
-        body_ids = BODY_INDEXES + 1  # MuJoCo body 0 is world; SONIC indexes start at pelvis.
         body_pos[i] = data.xpos[body_ids]
         body_quat[i] = data.xquat[body_ids]
 
@@ -257,7 +265,7 @@ def render_gmr_motion(gmr_pkl: Path, out_mp4: Path, width: int = 960, height: in
     root_quat_wxyz = _quat_xyzw_to_wxyz(np.asarray(motion["root_rot"], dtype=np.float64))
     dof_pos = np.asarray(motion["dof_pos"], dtype=np.float64)
 
-    model = mujoco.MjModel.from_xml_path(str(SONIC_G1_XML))
+    model = mujoco.MjModel.from_xml_path(str(GMR_G1_XML))
     data = mujoco.MjData(model)
     renderer = mujoco.Renderer(model, height=height, width=width)
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
