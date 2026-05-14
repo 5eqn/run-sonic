@@ -299,9 +299,11 @@ Example workflow:
   scaled two left shoulder channels to 0.5 amplitude. Treat this as evidence
   that failures are concentrated in extreme generated shoulder targets, not as
   a clean motion-quality solution.
-- All generated dance smoothing sim tests should include the neutral 2s
-  transition; running raw generated clips without that entry/exit ramp can fall
-  at the beginning and is not a useful smoothing comparison.
+- All generated dance sim tests must include the standard 2s neutral
+  intro/outro transition before playback. This applies to full motions,
+  smoothing variants, HoloMotion NPZs, and 2+5+2 cut clips. Running raw
+  generated clips without the neutral transition can fall at the beginning and
+  is not comparable evidence.
 - Motion smoothing tooling now lives in
   `verification/scripts/smooth_gmr_motion.py`; threshold selection for smoothing
   should use `verification/scripts/tune_smoothing_limits.py` against

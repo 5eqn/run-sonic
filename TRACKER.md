@@ -8,8 +8,10 @@
   - [x] Checked current shell for ROS2 deploy availability; `ros2` and `/opt/ros/humble/setup.bash` are absent, so stock ROS2 deploy is not currently launchable from this shell.
   - [x] Added `verification/scripts/gmr_to_holomotion_npz.py` to convert cached GMR to HoloMotion NPZ without HoloMotion's default intro/outro or cutting logic.
   - [x] Added `verification/scripts/validate_holomotion_npz.py` and validated `dance_heart111_neutral2s_holomotion.npz`.
+  - [x] Recorded the generated-dance testing gate: every generated dance full-run or cut-clip test must include the standard 2.0s neutral intro/outro before playback; raw generated clips can fall at the beginning and are not comparable evidence.
   - [ ] Generate HoloMotion NPZ clips for the full-run comparison set.
   - [ ] Run HoloMotion motion tracking with release-proof decoupled simulator, or install/expose ROS2 if needed.
   - [ ] Calculate HoloMotion RMSE and compare to SONIC release-proof runs.
 - [ ] run motion tracking assessment also based on cut clips (2 + 5 + 2 seconds), choose clips that can achieve low RMSE in the full run, choose about 6 distinct subclips freely from dance "chicken", "phony" and "heart111". Compare HoloMotion and SONIC Sim2Sim performance.
+  - [ ] For every generated dance cut clip, build the clip as 2s neutral transition in, 5s source segment, and 2s neutral transition out before any SONIC/HoloMotion sim test.
 - [ ] run motion tracking assessment based on some SONIC clips that SONIC itself handles well, like ("walk..." and "macarena"), choose 4 distinct clips. Assess in HoloMotion abd SONIC and compare them.

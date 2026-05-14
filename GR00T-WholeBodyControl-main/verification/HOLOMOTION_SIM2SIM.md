@@ -34,8 +34,10 @@ Validation:
 Approach:
 
 - Read cached GMR pickles from `motion_pipeline_out/sonic_pipeline/04_gmr_robot`.
-- Optionally apply the same 2.0s neutral intro/outro helper used for SONIC
-  dance preprocessing.
+- Apply the same 2.0s neutral intro/outro helper used for SONIC dance
+  preprocessing to every generated dance full-run or cut-clip comparison.
+  Raw generated dance clips can fall at the beginning and should not be counted
+  as comparable HoloMotion-vs-SONIC evidence.
 - Do not use HoloMotion's default slicing/padding/cutting pipeline for these
   full-motion comparisons.
 - Write HoloMotion `ref_*` NPZ arrays with 29 G1 DOFs and 30 HoloMotion body
@@ -59,6 +61,8 @@ First generated and validated clip:
 ## Next Work
 
 - Generate the remaining HoloMotion NPZ clips needed by `TRACKER.md`.
+- Keep `neutral2s` in the generated dance NPZ names and manifests unless a
+  later task is explicitly testing the raw beginning-fall failure mode.
 - Decide whether to install/expose ROS2 for the stock HoloMotion deploy route
   or implement a direct ONNX-policy harness against the existing decoupled
   MuJoCo G1 bridge.

@@ -95,7 +95,9 @@ Approach:
 
 - Smooth cached GMR pickles before SONIC conversion, leaving stock deploy and
   controller source unchanged.
-- Use the required 2.0s neutral entry/exit ramp for every simulated test motion.
+- Use the required 2.0s neutral entry/exit ramp for every simulated generated
+  dance test motion; raw generated clips can fall at the beginning and are not
+  comparable evidence.
 - Tune smoothing limits against source-vs-smoothed `dof_pos` RMSE on the
   already-good `dance_heart111` and `dance_maimai` clips.
 - Do not use playback slowing or amplitude scaling for these smoothing tests.
@@ -209,6 +211,8 @@ The clean default for generated dance motion tracking is:
   `motion_pipeline_out/sonic_pipeline/04_gmr_robot`.
 - Convert with the corrected SONIC joint order.
 - Add only the standard 2.0s neutral intro/outro transition before sim testing.
+- Apply that transition to every generated dance full-motion or cut-clip test,
+  including HoloMotion conversions and any reopened smoothing variants.
 - Use release-proof motion tracking runs with CONTROL observed, support
   released and confirmed inactive, then `T` sent.
 
