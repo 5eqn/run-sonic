@@ -75,6 +75,30 @@ def is_generated_dance(name: str | None) -> bool:
     return bool(name and name.startswith("dance_"))
 
 
+def validate_holomotion_npz(repo_root: Path, path: Path, allow_raw: bool) -> None:
+    cmd = [
+        str(repo_root.parent / ".venv_motion" / "bin" / "python"),
+        str(repo_root / "verification" / "scripts" / "validate_holomotion_npz.py"),
+        str(path),
+    ]
+    if allow_raw:
+        cmd.append("--allow-raw-generated-dance")
+    result = subprocess.run(
+        cmd,
+        cwd=repo_root.parent,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    if result.returncode != 0:
+        message = result.stdout.rstrip()
+        for line in reversed(message.splitlines()):
+            if line.startswith("ValueError: "):
+                message = line.removeprefix("ValueError: ")
+                break
+        raise SystemExit(message or f"{path}: HoloMotion NPZ validation failed")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("run_name")
@@ -93,13 +117,18 @@ def main() -> int:
     parser.add_argument("--allow-raw-generated-dance", action="store_true")
     args, sim_extra = parser.parse_known_args()
 
+    repo_root = Path(__file__).resolve().parents[2]
+    validate_holomotion_npz(repo_root, args.motion_npz, args.allow_raw_generated_dance)
     motion_label = args.motion_name or args.motion_npz.stem
-    if is_generated_dance(motion_label) and "neutral2s" not in motion_label and not args.allow_raw_generated_dance:
+    if (
+        is_generated_dance(motion_label)
+        and "neutral2s" not in motion_label
+        and not args.allow_raw_generated_dance
+    ):
         raise SystemExit(
             "Generated dance HoloMotion tests must include the standard 2s neutral transition."
         )
 
-    repo_root = Path(__file__).resolve().parents[2]
     artifact_dir = repo_root / "verification" / "artifacts" / args.run_name
     artifact_dir.mkdir(parents=True, exist_ok=True)
     release_file = artifact_dir / "release_support"

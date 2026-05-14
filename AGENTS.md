@@ -310,7 +310,9 @@ Example workflow:
   `verification/scripts/smooth_gmr_motion.py`,
   `verification/scripts/gmr_to_holomotion_npz.py`,
   `verification/scripts/validate_holomotion_npz.py`, and
-  `verification/scripts/run_holomotion_mujoco_eval.sh`. Use
+  `verification/scripts/run_holomotion_mujoco_eval.sh`. The HoloMotion DDS
+  sequence and policy runners also verify generated-dance neutral2s NPZ
+  metadata, so a neutral-looking `--motion-name` cannot hide raw input. Use
   `--allow-raw-generated-dance` or `ALLOW_RAW_GENERATED_DANCE=1` only for an
   explicit raw beginning-fall diagnostic, never for comparable evidence.
 - Motion smoothing tooling now lives in

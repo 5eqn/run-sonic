@@ -212,6 +212,20 @@ class HoloMotionDdsPolicy:
 
     def _load_motion(self) -> None:
         with np.load(self.motion_npz, allow_pickle=True) as npz:
+            metadata_raw = npz["metadata"]
+            metadata = json.loads(str(metadata_raw.item() if metadata_raw.shape == () else metadata_raw))
+            motion_key = metadata.get("motion_key")
+            if motion_key and not self.args.motion_name:
+                self.motion_name = motion_key
+            if motion_key and motion_key.startswith("dance_") and not self.args.allow_raw_generated_dance:
+                summary = metadata.get("neutral_ramp_summary") or {}
+                transition_seconds = float(summary.get("transition_seconds", -1.0))
+                has_neutral2s = bool(metadata.get("neutral_ramp")) and abs(transition_seconds - 2.0) <= 1e-6
+                if not has_neutral2s:
+                    raise ValueError(
+                        f"{self.motion_npz}: generated dance HoloMotion DDS runs must use "
+                        "the standard 2.0s neutral intro/outro metadata."
+                    )
             self.ref_dof_pos_hw = np.asarray(npz["ref_dof_pos"], dtype=np.float32)
             self.ref_dof_vel_hw = np.asarray(npz["ref_dof_vel"], dtype=np.float32)
             self.ref_global_translation = np.asarray(npz["ref_global_translation"], dtype=np.float32)
@@ -496,7 +510,11 @@ def main() -> int:
     parser.add_argument("--allow-raw-generated-dance", action="store_true")
     args = parser.parse_args()
 
-    runner = HoloMotionDdsPolicy(args)
+    try:
+        runner = HoloMotionDdsPolicy(args)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
 
     def handle_signal(signum: int, _frame: object) -> None:
         runner.log_event("signal", str(signum))
