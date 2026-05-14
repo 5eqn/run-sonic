@@ -2,7 +2,14 @@
   - [x] Documented paused state and current default in `GR00T-WholeBodyControl-main/verification/DANCE_RMSE_ATTEMPTS.md`.
   - [x] Documented future-agent guidance in `AGENTS.md`: default is raw cached GMR plus corrected SONIC joint order plus 2s neutral intro/outro; smoothing, scaling, grounding, and foot-lock variants are diagnostic/obsolete unless explicitly reopened.
   - [x] Preserved exploratory grounding script as version-tracked tooling, with verified negative phony results recorded.
-  - [ ] Commit paused-state documentation and tooling.
+  - [x] Commit paused-state documentation and tooling (`ae9328b`).
 - [ ] run HoloMotion Sim2Sim at the same standard of SONIC Sim2Sim (connect to decoupled simulator, and unify the way of both to run simulator. That is, when verifying the two, you should reuse command to run simulator and release G1, to prove that you're decoupling the simulator and policy. You can install ROS2 if you want.) HoloMotion has a dedicated last step to convert GMR motion to HoloMotion compatible motion, and it defaults to use its own intro/outro and cutting logic, you need to implement your own to stay consistent with SONIC. Please handle this properly. The same standard means: you should prove the releasing order is correct, calculate motion RMSE, compare to SONIC. Do motion tracking only. HoloMotion is competitive, if a motion runs correctly for SONIC, it's unlikely to perform very bad in HoloMotion, so make sure you get relative great performance from HoloMotion. HoloMotion has model installed correctly in deploy folder, and you don't need GMR / GVHMR inside HoloMotion, you just need to do the last step (GMR to HoloMotion)
+  - [x] Verified current HoloMotion deploy assets exist under `HoloMotion/deployment/unitree_g1_ros2_29dof/src/models/`.
+  - [x] Checked current shell for ROS2 deploy availability; `ros2` and `/opt/ros/humble/setup.bash` are absent, so stock ROS2 deploy is not currently launchable from this shell.
+  - [x] Added `verification/scripts/gmr_to_holomotion_npz.py` to convert cached GMR to HoloMotion NPZ without HoloMotion's default intro/outro or cutting logic.
+  - [x] Added `verification/scripts/validate_holomotion_npz.py` and validated `dance_heart111_neutral2s_holomotion.npz`.
+  - [ ] Generate HoloMotion NPZ clips for the full-run comparison set.
+  - [ ] Run HoloMotion motion tracking with release-proof decoupled simulator, or install/expose ROS2 if needed.
+  - [ ] Calculate HoloMotion RMSE and compare to SONIC release-proof runs.
 - [ ] run motion tracking assessment also based on cut clips (2 + 5 + 2 seconds), choose clips that can achieve low RMSE in the full run, choose about 6 distinct subclips freely from dance "chicken", "phony" and "heart111". Compare HoloMotion and SONIC Sim2Sim performance.
 - [ ] run motion tracking assessment based on some SONIC clips that SONIC itself handles well, like ("walk..." and "macarena"), choose 4 distinct clips. Assess in HoloMotion abd SONIC and compare them.

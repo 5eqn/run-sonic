@@ -336,3 +336,15 @@ Example workflow:
   `joint_rmse_mean_rad=0.4635`;
   `dance_phony_footlock_neutral2s_releaseproof` had 2597 fall warnings and
   `joint_rmse_mean_rad=0.4874`.
+- HoloMotion verification notes live in
+  `GR00T-WholeBodyControl-main/verification/HOLOMOTION_SIM2SIM.md`. In the
+  2026-05-14 shell, CUDA is healthy but ROS2 is not exposed (`ros2` missing,
+  `/opt/ros/humble/setup.bash` absent), so stock HoloMotion ROS2 deploy cannot
+  be launched without installing/exposing ROS2. The HoloMotion models are
+  present under `HoloMotion/deployment/unitree_g1_ros2_29dof/src/models/`.
+- Use `verification/scripts/gmr_to_holomotion_npz.py` for comparable cached-GMR
+  to HoloMotion NPZ conversion. It bypasses HoloMotion's own padding/slicing
+  pipeline and can apply the same 2s neutral intro/outro used for SONIC. Validate
+  outputs with `verification/scripts/validate_holomotion_npz.py`; the first
+  `dance_heart111_neutral2s_holomotion.npz` validation passed with 29 DOFs,
+  30 bodies, and max quaternion norm error `4.76e-08`.
