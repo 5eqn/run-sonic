@@ -20,13 +20,33 @@ REQUIRED = {
 }
 
 
-def validate(path: Path) -> dict:
+def _is_generated_dance(name: str | None) -> bool:
+    return bool(name and name.startswith("dance_"))
+
+
+def _validate_generated_dance_neutral_gate(path: Path, metadata: dict, require: bool) -> None:
+    motion_key = metadata.get("motion_key")
+    if not require or not _is_generated_dance(motion_key):
+        return
+    summary = metadata.get("neutral_ramp_summary") or {}
+    transition_seconds = float(summary.get("transition_seconds", -1.0))
+    if not metadata.get("neutral_ramp") or abs(transition_seconds - 2.0) > 1e-6:
+        raise ValueError(
+            f"{path}: generated dance clip {motion_key!r} must include the standard "
+            "2.0s neutral intro/outro for comparable sim evidence"
+        )
+
+
+def validate(path: Path, require_generated_dance_neutral2s: bool = True) -> dict:
     with np.load(path, allow_pickle=False) as data:
         missing = [key for key in REQUIRED if key not in data.files]
         if missing:
             raise ValueError(f"{path}: missing keys {missing}")
         metadata_raw = data["metadata"]
         metadata = json.loads(str(metadata_raw.item() if metadata_raw.shape == () else metadata_raw))
+        _validate_generated_dance_neutral_gate(
+            path, metadata, require_generated_dance_neutral2s
+        )
         frames = int(metadata["num_frames"])
         fps = float(metadata["motion_fps"])
         if frames <= 0 or fps <= 0:
@@ -63,9 +83,23 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("npz", type=Path, nargs="+")
     parser.add_argument("--manifest", type=Path)
+    parser.add_argument(
+        "--allow-raw-generated-dance",
+        action="store_true",
+        help=(
+            "Do not require generated dance NPZs to carry neutral_ramp metadata. "
+            "Use only for deliberate raw beginning-fall diagnostics."
+        ),
+    )
     args = parser.parse_args()
 
-    results = [validate(path.resolve()) for path in args.npz]
+    results = [
+        validate(
+            path.resolve(),
+            require_generated_dance_neutral2s=not args.allow_raw_generated_dance,
+        )
+        for path in args.npz
+    ]
     if args.manifest:
         args.manifest.parent.mkdir(parents=True, exist_ok=True)
         args.manifest.write_text(json.dumps({"clips": results}, indent=2) + "\n")

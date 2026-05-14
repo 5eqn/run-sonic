@@ -51,6 +51,10 @@ Approach:
   preprocessing to every generated dance full-run or cut-clip comparison.
   Raw generated dance clips can fall at the beginning and should not be counted
   as comparable HoloMotion-vs-SONIC evidence.
+- `gmr_to_holomotion_npz.py`, `validate_holomotion_npz.py`, and
+  `run_holomotion_mujoco_eval.sh` enforce this neutral2s requirement for
+  generated dance clips by default. Use the raw-generated-dance override only
+  for a deliberate beginning-fall diagnostic.
 - Do not use HoloMotion's default slicing/padding/cutting pipeline for these
   full-motion comparisons.
 - Write HoloMotion `ref_*` NPZ arrays with 29 G1 DOFs and 30 HoloMotion body

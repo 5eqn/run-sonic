@@ -21,6 +21,10 @@ import make_motion_variant
 import sonic_motion_pipeline as pipeline
 
 
+def _is_generated_dance(name: str) -> bool:
+    return name.startswith("dance_")
+
+
 def _smooth_array(values: np.ndarray, window: int, polyorder: int) -> np.ndarray:
     values = np.asarray(values, dtype=np.float64)
     if window <= 1:
@@ -182,9 +186,28 @@ def main() -> None:
     parser.add_argument("--neutral-ramp", action="store_true")
     parser.add_argument("--transition-seconds", type=float, default=2.0)
     parser.add_argument("--hold-seconds", type=float, default=0.5)
+    parser.add_argument(
+        "--allow-raw-generated-dance",
+        action="store_true",
+        help=(
+            "Bypass the generated-dance neutral2s gate. Use only for deliberate "
+            "raw beginning-fall diagnostics, not comparable sim tests."
+        ),
+    )
     parser.add_argument("--install", action="store_true")
     parser.add_argument("--render", action="store_true")
     args = parser.parse_args()
+
+    if (
+        _is_generated_dance(args.motion_name)
+        and not args.allow_raw_generated_dance
+        and (not args.neutral_ramp or abs(args.transition_seconds - 2.0) > 1e-6)
+    ):
+        raise SystemExit(
+            "Generated dance smoothing tests must include the standard 2.0s "
+            "neutral intro/outro. Pass --neutral-ramp --transition-seconds 2.0, "
+            "or use --allow-raw-generated-dance only for deliberate beginning-fall diagnostics."
+        )
 
     args.source_gmr = args.source_gmr.resolve()
     args.output_dir = args.output_dir.resolve()
@@ -229,6 +252,13 @@ def main() -> None:
             "variant_gmr": str(gmr_out),
             "sonic_motion_name": args.motion_name,
             "sonic_motion_dir": str(sonic_dir),
+            "neutral_gate": {
+                "generated_dance": _is_generated_dance(args.motion_name),
+                "required_transition_seconds": 2.0
+                if _is_generated_dance(args.motion_name)
+                else None,
+                "allow_raw_generated_dance": bool(args.allow_raw_generated_dance),
+            },
         }
     )
     if args.render:

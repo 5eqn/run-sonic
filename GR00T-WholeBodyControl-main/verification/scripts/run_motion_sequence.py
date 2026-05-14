@@ -76,6 +76,10 @@ def latest_support_status(sim_root_log: Path) -> tuple[str, str]:
     return "", ""
 
 
+def is_generated_dance(name: str | None) -> bool:
+    return bool(name and name.startswith("dance_"))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("run_name")
@@ -86,7 +90,26 @@ def main() -> int:
     parser.add_argument("--init-reference", type=Path, required=True)
     parser.add_argument("--startup-timeout", type=float, default=160.0)
     parser.add_argument("--playback-timeout", type=float, default=180.0)
+    parser.add_argument(
+        "--allow-raw-generated-dance",
+        action="store_true",
+        help=(
+            "Bypass the generated-dance neutral2s launch gate. Use only for "
+            "deliberate raw beginning-fall diagnostics."
+        ),
+    )
     args, sim_extra = parser.parse_known_args()
+
+    if (
+        is_generated_dance(args.motion_name)
+        and "neutral2s" not in args.motion_name
+        and not args.allow_raw_generated_dance
+    ):
+        raise SystemExit(
+            "Generated dance motion tests must include the standard 2s neutral "
+            "transition. Select a neutral2s motion name, or pass "
+            "--allow-raw-generated-dance only for deliberate beginning-fall diagnostics."
+        )
 
     repo_root = Path(__file__).resolve().parents[2]
     artifact_dir = repo_root / "verification" / "artifacts" / args.run_name

@@ -304,6 +304,15 @@ Example workflow:
   smoothing variants, HoloMotion NPZs, and 2+5+2 cut clips. Running raw
   generated clips without the neutral transition can fall at the beginning and
   is not comparable evidence.
+- The generated-dance neutral2s gate is now enforced in
+  `verification/scripts/run_motion_sequence.py`,
+  `verification/scripts/make_motion_variant.py`,
+  `verification/scripts/smooth_gmr_motion.py`,
+  `verification/scripts/gmr_to_holomotion_npz.py`,
+  `verification/scripts/validate_holomotion_npz.py`, and
+  `verification/scripts/run_holomotion_mujoco_eval.sh`. Use
+  `--allow-raw-generated-dance` or `ALLOW_RAW_GENERATED_DANCE=1` only for an
+  explicit raw beginning-fall diagnostic, never for comparable evidence.
 - Motion smoothing tooling now lives in
   `verification/scripts/smooth_gmr_motion.py`; threshold selection for smoothing
   should use `verification/scripts/tune_smoothing_limits.py` against

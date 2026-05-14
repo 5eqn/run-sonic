@@ -15,6 +15,23 @@ fi
 MOTION_NPZ=$1
 shift
 
+if [[ "$(basename "$MOTION_NPZ")" == dance_* && "$(basename "$MOTION_NPZ")" != *neutral2s* ]]; then
+  cat >&2 <<'EOF'
+Generated dance HoloMotion evals must use the standard 2s neutral transition.
+Pass a *_neutral2s_holomotion.npz file, or set ALLOW_RAW_GENERATED_DANCE=1 only
+for deliberate raw beginning-fall diagnostics.
+EOF
+  if [[ "${ALLOW_RAW_GENERATED_DANCE:-0}" != "1" ]]; then
+    exit 2
+  fi
+fi
+
+validate_args=("$MOTION_NPZ")
+if [[ "${ALLOW_RAW_GENERATED_DANCE:-0}" == "1" ]]; then
+  validate_args+=("--allow-raw-generated-dance")
+fi
+"$PYTHON_BIN" "$ROOT_DIR/GR00T-WholeBodyControl-main/verification/scripts/validate_holomotion_npz.py" "${validate_args[@]}" >/dev/null
+
 CUDA_LIB_BASE="$ROOT_DIR/.venv_motion/lib/python3.10/site-packages/nvidia"
 export PYTHONPATH="$HOLOMOTION_DIR${PYTHONPATH:+:$PYTHONPATH}"
 export MUJOCO_GL="${MUJOCO_GL:-egl}"

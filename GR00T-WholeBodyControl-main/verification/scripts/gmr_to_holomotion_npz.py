@@ -73,6 +73,27 @@ HOLO_BODY_NAMES = [
 ]
 
 
+def _is_generated_dance(name: str) -> bool:
+    return name.startswith("dance_")
+
+
+def _check_generated_dance_neutral_gate(
+    *,
+    motion_key: str,
+    neutral_ramp: bool,
+    transition_seconds: float,
+    allow_raw_generated_dance: bool,
+) -> None:
+    if not _is_generated_dance(motion_key) or allow_raw_generated_dance:
+        return
+    if not neutral_ramp or abs(transition_seconds - 2.0) > 1e-6:
+        raise ValueError(
+            "Generated dance HoloMotion clips must use the standard 2.0s neutral "
+            "intro/outro. Pass --neutral-ramp --transition-seconds 2.0, or use "
+            "--allow-raw-generated-dance only for deliberate beginning-fall diagnostics."
+        )
+
+
 def _load_motion(path: Path) -> dict[str, Any]:
     with path.open("rb") as f:
         return pickle.load(f)
@@ -165,7 +186,14 @@ def convert_motion(
     neutral_ramp: bool,
     transition_seconds: float,
     hold_seconds: float,
+    allow_raw_generated_dance: bool = False,
 ) -> dict[str, Any]:
+    _check_generated_dance_neutral_gate(
+        motion_key=motion_key,
+        neutral_ramp=neutral_ramp,
+        transition_seconds=transition_seconds,
+        allow_raw_generated_dance=allow_raw_generated_dance,
+    )
     motion = _load_motion(source_gmr)
     source_frames = int(len(motion["dof_pos"]))
     ramp_summary: dict[str, Any] | None = None
@@ -193,6 +221,11 @@ def convert_motion(
         "valid_prefix_len": frames,
         "source_gmr": str(source_gmr),
         "neutral_ramp": bool(neutral_ramp),
+        "neutral_gate": {
+            "generated_dance": _is_generated_dance(motion_key),
+            "required_transition_seconds": 2.0 if _is_generated_dance(motion_key) else None,
+            "allow_raw_generated_dance": bool(allow_raw_generated_dance),
+        },
     }
     if ramp_summary is not None:
         metadata["neutral_ramp_summary"] = ramp_summary
@@ -221,6 +254,14 @@ def main() -> None:
     parser.add_argument("--neutral-ramp", action="store_true")
     parser.add_argument("--transition-seconds", type=float, default=2.0)
     parser.add_argument("--hold-seconds", type=float, default=0.5)
+    parser.add_argument(
+        "--allow-raw-generated-dance",
+        action="store_true",
+        help=(
+            "Bypass the generated-dance neutral2s gate. Use only for deliberate "
+            "raw beginning-fall diagnostics, not comparable SONIC/HoloMotion tests."
+        ),
+    )
     args = parser.parse_args()
 
     result = convert_motion(
@@ -230,6 +271,7 @@ def main() -> None:
         neutral_ramp=args.neutral_ramp,
         transition_seconds=args.transition_seconds,
         hold_seconds=args.hold_seconds,
+        allow_raw_generated_dance=args.allow_raw_generated_dance,
     )
     if args.manifest:
         args.manifest.parent.mkdir(parents=True, exist_ok=True)
