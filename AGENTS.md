@@ -388,12 +388,20 @@ Example workflow:
   HoloMotion NPZs are under `motion_pipeline_out/dance_cut_clips/holomotion_npz`,
   and the manifest is `motion_pipeline_out/dance_cut_clips/manifest.json`.
   Documentation is in
-  `GR00T-WholeBodyControl-main/verification/DANCE_CUT_CLIPS.md`. These are
-  verified inputs only; the tracker comparison item remains open until
-  release-proof SONIC/HoloMotion RMSE runs exist.
-- SONIC cut-clip smoke evidence:
-  `dance_heart111_c01_neutral2s_releaseproof` completed with zero falls/resets,
-  valid release order (`support_active=0` before `T`), and
-  `joint_rmse_mean_rad=0.1200` (`lag_aligned_joint_rmse_mean_rad=0.1141` at
-  `0.06s`). Artifact directory:
-  `GR00T-WholeBodyControl-main/verification/artifacts/dance_heart111_c01_neutral2s_releaseproof/`.
+  `GR00T-WholeBodyControl-main/verification/DANCE_CUT_CLIPS.md`.
+- SONIC release-proof cut-clip evidence now exists for all six selected cuts.
+  Every valid run has `control_state_observed`, `release_file_touched`,
+  `support_release_confirmed` with `support_active=0`, then `sent_key_T` and
+  `motion_playing_observed` in `sequence_events.csv`. Results:
+  `dance_chicken_c01_neutral2s_releaseproof` zero falls, one reset,
+  RMSE `0.3689`; `dance_chicken_c02_neutral2s_releaseproof_rerun` zero
+  falls/resets, RMSE `0.1846`; `dance_phony_c01_neutral2s_releaseproof` zero
+  falls/resets, RMSE `0.1364`; `dance_phony_c02_neutral2s_releaseproof_rerun`
+  zero falls/resets, RMSE `0.1909`; `dance_heart111_c01_neutral2s_releaseproof`
+  zero falls/resets, RMSE `0.1200`; `dance_heart111_c02_neutral2s_releaseproof`
+  zero falls, one reset, RMSE `0.1805`. The first
+  `dance_chicken_c02_neutral2s_releaseproof` and
+  `dance_phony_c02_neutral2s_releaseproof` dirs are failed startup attempts from
+  ZMQ debug port `5557` reuse; use the `_rerun` dirs as evidence.
+- The cut-clip tracker comparison item remains open until comparable
+  release-proof HoloMotion RMSE runs exist on the same neutral2s cut inputs.

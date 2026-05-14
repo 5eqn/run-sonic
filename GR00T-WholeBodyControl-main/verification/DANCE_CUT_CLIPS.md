@@ -1,8 +1,9 @@
 # Generated Dance Cut Clips
 
 This file records the fixed 2+5+2 generated-dance cut-clip inputs requested in
-`TRACKER.md`. These are input artifacts for later SONIC-vs-HoloMotion sim
-comparisons; they are not by themselves sim2sim pass/fail evidence.
+`TRACKER.md`. Every generated dance test must include the same 2.0s neutral
+transition in/out; raw generated clips can fall at the beginning and are not
+comparable evidence.
 
 ## Builder
 
@@ -90,16 +91,51 @@ Observed summary:
 - Every HoloMotion NPZ validation reports `272` frames.
 - Every installed SONIC `joint_pos.csv` has `453` data rows.
 
-## SONIC Release-Proof Smoke Run
+## SONIC Release-Proof Runs
 
-One cut clip has been run through the same release-proof SONIC motion-tracking
-path used by the full-motion verification.
+All six cut clips have been run through the same release-proof SONIC
+motion-tracking path used by the full-motion verification.
 
-Run:
+Command template:
 
-- `verification/artifacts/dance_heart111_c01_neutral2s_releaseproof/`
+```bash
+cd GR00T-WholeBodyControl-main
+.venv_sim/bin/python verification/scripts/run_motion_sequence.py RUN_NAME \
+  --duration 80 \
+  --no-viewer \
+  --motion-name MOTION_NAME \
+  --init-reference /workspace/run-sonic/GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/MOTION_NAME \
+  --startup-timeout 180 \
+  --playback-timeout 90 \
+  --publish-every 4 --log-every 4 --cmd-log-every 4
 
-Command:
+.venv_sim/bin/python verification/scripts/analyze_run.py verification/artifacts/RUN_NAME \
+  > verification/artifacts/RUN_NAME/analysis_summary.json
+
+.venv_sim/bin/python verification/scripts/collect_metrics.py verification/artifacts/RUN_NAME --mode motion \
+  > verification/artifacts/RUN_NAME/metrics_summary.json
+```
+
+Release-order evidence for every valid run is in `sequence_events.csv`:
+`control_state_observed`, then `release_file_touched`, then
+`support_release_confirmed` with `support_active=0`, then `sent_key_T`, then
+`motion_playing_observed`.
+
+| Motion | Valid artifact directory | Falls | Resets | Joint RMSE | Lag RMSE |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `dance_chicken_c01_neutral2s` | `dance_chicken_c01_neutral2s_releaseproof` | 0 | 1 | 0.3689 | 0.3676 |
+| `dance_chicken_c02_neutral2s` | `dance_chicken_c02_neutral2s_releaseproof_rerun` | 0 | 0 | 0.1846 | 0.1770 |
+| `dance_phony_c01_neutral2s` | `dance_phony_c01_neutral2s_releaseproof` | 0 | 0 | 0.1364 | 0.1320 |
+| `dance_phony_c02_neutral2s` | `dance_phony_c02_neutral2s_releaseproof_rerun` | 0 | 0 | 0.1909 | 0.1832 |
+| `dance_heart111_c01_neutral2s` | `dance_heart111_c01_neutral2s_releaseproof` | 0 | 0 | 0.1200 | 0.1141 |
+| `dance_heart111_c02_neutral2s` | `dance_heart111_c02_neutral2s_releaseproof` | 0 | 1 | 0.1805 | 0.1752 |
+
+The first `dance_chicken_c02_neutral2s_releaseproof` and
+`dance_phony_c02_neutral2s_releaseproof` artifact directories are failed
+startup attempts caused by deploy ZMQ debug port reuse on `5557`; use the
+`_rerun` directories above as the valid evidence.
+
+## Detailed Smoke Command
 
 ```bash
 cd GR00T-WholeBodyControl-main
@@ -134,8 +170,7 @@ Metrics:
 
 ## Next Work
 
-Run release-proof SONIC motion tracking for the remaining selected cut clips,
-then run the same cuts through HoloMotion once a release-proof HoloMotion bridge
-or ROS2 deployment route is available. Do not mark the cut-clip tracker item
+Run the same cuts through HoloMotion once a release-proof HoloMotion bridge or
+ROS2 deployment route is available. Do not mark the cut-clip tracker item
 complete until the SONIC-vs-HoloMotion comparison has actual RMSE and
 release-order evidence.
