@@ -299,3 +299,20 @@ Example workflow:
   scaled two left shoulder channels to 0.5 amplitude. Treat this as evidence
   that failures are concentrated in extreme generated shoulder targets, not as
   a clean motion-quality solution.
+- All generated dance smoothing sim tests should include the neutral 2s
+  transition; running raw generated clips without that entry/exit ramp can fall
+  at the beginning and is not a useful smoothing comparison.
+- Motion smoothing tooling now lives in
+  `verification/scripts/smooth_gmr_motion.py`; threshold selection for smoothing
+  should use `verification/scripts/tune_smoothing_limits.py` against
+  `dance_heart111` and `dance_maimai` source-vs-smoothed `dof_pos` RMSE, not
+  max per-sample difference. The 2026-05-14 boundary sweep chose
+  `step=0.15 rad/frame` and `accel=0.125 rad/frame^2` as the first values under
+  the `0.05 rad` RMSE preservation gate.
+- Smoothing improved but did not solve `dance_phony`: `dance_phony_step015_neutral2s_releaseproof`
+  failed with `fall_warning_count=2059`, `time_reset_count=1`,
+  `joint_rmse_mean_rad=0.4826`; `dance_phony_acc0125_neutral2s_releaseproof`
+  completed playback with fewer late falls but still failed
+  (`fall_warning_count=1107`, `joint_rmse_mean_rad=0.3748`, lag-aligned
+  `0.3662`). Continue with motion-quality/root-convention fixes rather than
+  more simple joint smoothing alone.
