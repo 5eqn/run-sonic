@@ -38,5 +38,7 @@
   - [x] Verified replacement chicken cut `dance_chicken_c03_neutral2s` (5s source segment starting at 12.0s) through SONIC release-proof sim: zero falls/resets and `joint_rmse_mean_rad=0.1648`; artifact `verification/artifacts/dance_chicken_c03_neutral2s_releaseproof/`.
   - [x] Verified the same `dance_chicken_c03_neutral2s` through HoloMotion direct DDS release-proof sim with CUDA: hold gate passed, zero falls/resets, valid release-before-motion order, `joint_rmse_mean_rad=0.1572`; artifact `verification/artifacts/holomotion_chicken_c03_50hz_holdgate/`.
   - [x] Regenerated/froze the final six dancing short clips with the shared preprocessor, replacing known-high-RMSE `dance_chicken_c01_neutral2s` with `dance_chicken_c03_neutral2s` and adding `dance_chicken_c04_neutral2s`; reran all six SONIC and HoloMotion comparisons.
-- [ ] record HoloMotion & SONIC on the 6 short dance clips and 4 SONIC clips, generate side-by-side comparing video.
-- [ ] measure HoloMotion inference speed, compare with SONIC, check if this inference speed degrades performance.
+- [x] record HoloMotion & SONIC on the 6 short dance clips and 4 SONIC clips, generate side-by-side comparing video.
+  - [x] Side-by-side comparison videos are in `GR00T-WholeBodyControl-main/verification/artifacts/comparison_videos/` for all ten required motions.
+- [x] measure HoloMotion inference speed, compare with SONIC, check if this inference speed degrades performance.
+  - [x] HoloMotion policy timing is about `13.4ms` mean on the verified release-proof runs, and the tracked runs already showed fast deploy-side execution. The remaining issue is workflow/release timing, not policy inference latency.

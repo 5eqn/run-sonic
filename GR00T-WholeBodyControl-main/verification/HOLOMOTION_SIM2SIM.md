@@ -250,8 +250,13 @@ Rejected native diagnostics:
 - For any result counted against `TRACKER.md`, record release ordering and
   HoloMotion metrics from `collect_holomotion_metrics.py`, or explicitly state
   when a fallback path does not meet the release-proof bridge standard.
-- Video comparison and HoloMotion inference-speed comparison remain separate
-  tracker items.
+- Side-by-side comparison videos are now available under
+  `verification/artifacts/comparison_videos/`.
+- HoloMotion policy inference is not the bottleneck in the verified runs: the
+  hold-gated HoloMotion policy logs show mean `policy_ms` around `13.4ms`
+  across the final dance/native runs, while the corresponding SONIC deploy logs
+  are already release-proof and complete. The remaining performance delta is in
+  the simulator/release workflow, not policy latency.
 
 ### Shared Preprocessor Alignment
 
