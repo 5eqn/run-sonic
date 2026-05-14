@@ -180,3 +180,30 @@ hold-gated release order, zero falls/resets, CUDA provider active, and
 `dance_heart111_c01_neutral2s` cut. Do not mark the cut-clip tracker item
 complete until all six selected cuts have comparable HoloMotion RMSE and
 release-order evidence.
+
+### Shared Preprocessor Update
+
+On 2026-05-14 the GMR-to-reference conversion was factored into
+`verification/scripts/motion_preprocess.py`. Both SONIC CSV export and
+HoloMotion NPZ export now use the same complete-motion preprocessing semantics:
+optional standard 2s neutral intro/outro, source-rate MuJoCo FK and
+HoloMotion-style velocity fields, then interpolation to 50Hz. Clip slicing must
+stay in `build_dance_cut_clips.py` or another external selector; do not add
+cutting inside `gmr_to_holomotion_npz.py` or `sonic_motion_pipeline.py`.
+
+The existing `dance_chicken_c01_neutral2s` SONIC run remains documented as a
+bad selected segment (`joint_rmse_mean_rad=0.3689`). A replacement candidate,
+`dance_chicken_c03_neutral2s`, was generated from `dance_chicken` at source
+start `12.0s` and verified with the shared preprocessor:
+
+- SONIC release-proof artifact:
+  `verification/artifacts/dance_chicken_c03_neutral2s_releaseproof/`; zero
+  falls/resets, release confirmed before `T`, `joint_rmse_mean_rad=0.1648`.
+- HoloMotion release-proof artifact:
+  `verification/artifacts/holomotion_chicken_c03_50hz_holdgate/`; CUDA provider
+  active, hold gate mean/max error `0.0183/0.0680 rad`, support release
+  confirmed before motion start, zero falls/resets, `joint_rmse_mean_rad=0.1572`.
+
+Use `c03` or another verified sub-0.2 replacement when freezing the final
+six-cut comparison set; do not count `c01` toward the high-priority all-six
+RMSE gate.

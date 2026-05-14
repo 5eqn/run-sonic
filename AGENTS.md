@@ -435,3 +435,18 @@ Example workflow:
   passed the hold gate with about `0.0158/0.0467 rad` mean/max pre-release
   error, and produced `joint_rmse_mean_rad=0.1539` versus SONIC's `0.1200` for
   `dance_heart111_c01_neutral2s`.
+- GMR reference preprocessing for comparison now lives in
+  `GR00T-WholeBodyControl-main/verification/scripts/motion_preprocess.py`.
+  Both SONIC CSV export and HoloMotion NPZ export should use it so FK,
+  velocity-field derivation, and 50Hz interpolation stay aligned with
+  HoloMotion semantics. Keep cut selection outside the converters; only the
+  standard 2s neutral intro/outro is applied inside the complete-motion
+  conversion path for generated dance tests.
+- `dance_chicken_c01_neutral2s` remains a documented bad cut for the
+  high-priority all-six gate (`joint_rmse_mean_rad=0.3689`). Candidate
+  replacement `dance_chicken_c03_neutral2s` (source start `12.0s`) has
+  release-proof SONIC evidence with zero falls/resets and RMSE `0.1648`, and
+  release-proof HoloMotion DDS evidence with CUDA, zero falls/resets, and RMSE
+  `0.1572`. Artifacts:
+  `verification/artifacts/dance_chicken_c03_neutral2s_releaseproof/` and
+  `verification/artifacts/holomotion_chicken_c03_50hz_holdgate/`.

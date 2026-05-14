@@ -29,6 +29,12 @@ import smplx
 import torch
 from scipy.spatial.transform import Rotation as R, Slerp
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import motion_preprocess
+
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SONIC_ROOT = REPO_ROOT / "GR00T-WholeBodyControl-main"
@@ -70,71 +76,12 @@ def _write_csv(path: Path, array: np.ndarray, headers: list[str]) -> None:
         writer.writerows([[f"{float(v):.6f}" for v in row] for row in arr])
 
 
-def _finite_diff(values: np.ndarray, fps: float) -> np.ndarray:
-    values = np.asarray(values, dtype=np.float64)
-    if len(values) <= 1:
-        return np.zeros_like(values)
-    return np.gradient(values, 1.0 / fps, axis=0, edge_order=1)
-
-
-def _resample_linear(values: np.ndarray, source_fps: float, target_fps: float) -> np.ndarray:
-    values = np.asarray(values, dtype=np.float64)
-    if len(values) <= 1 or abs(source_fps - target_fps) < 1e-9:
-        return values.copy()
-    duration_s = (len(values) - 1) / source_fps
-    new_frames = int(round(duration_s * target_fps)) + 1
-    old_t = np.arange(len(values), dtype=np.float64) / source_fps
-    new_t = np.arange(new_frames, dtype=np.float64) / target_fps
-    new_t[-1] = old_t[-1]
-    out = np.empty((new_frames, values.shape[1]), dtype=np.float64)
-    for col in range(values.shape[1]):
-        out[:, col] = np.interp(new_t, old_t, values[:, col])
-    return out
-
-
-def _resample_quat_xyzw(quat_xyzw: np.ndarray, source_fps: float, target_fps: float) -> np.ndarray:
-    quat_xyzw = np.asarray(quat_xyzw, dtype=np.float64)
-    if len(quat_xyzw) <= 1 or abs(source_fps - target_fps) < 1e-9:
-        return quat_xyzw.copy()
-    duration_s = (len(quat_xyzw) - 1) / source_fps
-    new_frames = int(round(duration_s * target_fps)) + 1
-    old_t = np.arange(len(quat_xyzw), dtype=np.float64) / source_fps
-    new_t = np.arange(new_frames, dtype=np.float64) / target_fps
-    new_t[-1] = old_t[-1]
-    q = quat_xyzw.copy()
-    for i in range(1, len(q)):
-        if float(np.dot(q[i - 1], q[i])) < 0.0:
-            q[i] *= -1.0
-    return Slerp(old_t, R.from_quat(q))(new_t).as_quat()
-
-
 def _quat_wxyz_to_xyzw(q: np.ndarray) -> np.ndarray:
-    return np.asarray(q)[..., [1, 2, 3, 0]]
+    return motion_preprocess.quat_wxyz_to_xyzw(q)
 
 
 def _quat_xyzw_to_wxyz(q: np.ndarray) -> np.ndarray:
-    return np.asarray(q)[..., [3, 0, 1, 2]]
-
-
-def _angular_velocity_wxyz(quat_wxyz: np.ndarray, fps: float) -> np.ndarray:
-    quat_xyzw = _quat_wxyz_to_xyzw(quat_wxyz)
-    # Keep neighboring quaternions on the same hemisphere before differencing.
-    quat_xyzw = quat_xyzw.copy()
-    for i in range(1, len(quat_xyzw)):
-        dots = np.sum(quat_xyzw[i - 1] * quat_xyzw[i], axis=-1)
-        quat_xyzw[i, dots < 0.0] *= -1.0
-
-    rots = R.from_quat(quat_xyzw.reshape(-1, 4)).as_matrix().reshape(*quat_xyzw.shape[:-1], 3, 3)
-    ang = np.zeros((*quat_xyzw.shape[:-1], 3), dtype=np.float64)
-    dt = 1.0 / fps
-    for i in range(len(quat_xyzw)):
-        if len(quat_xyzw) == 1:
-            continue
-        i0 = max(0, i - 1)
-        i1 = min(len(quat_xyzw) - 1, i + 1)
-        delta = R.from_matrix(rots[i1] @ np.swapaxes(rots[i0], -1, -2))
-        ang[i] = delta.as_rotvec() / ((i1 - i0) * dt)
-    return ang
+    return motion_preprocess.quat_xyzw_to_wxyz(q)
 
 
 def ensure_gvhmr_layout() -> None:
@@ -232,30 +179,20 @@ def retarget_gvhmr_to_gmr(gvhmr_pred: Path, out_pkl: Path) -> Path:
 def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, install: bool) -> Path:
     with gmr_pkl.open("rb") as f:
         motion = pickle.load(f)
-    fps = float(motion["fps"])
-    root_pos = _resample_linear(np.asarray(motion["root_pos"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
-    root_rot_xyzw = _resample_quat_xyzw(np.asarray(motion["root_rot"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
-    root_quat_wxyz = _quat_xyzw_to_wxyz(root_rot_xyzw)
-    dof_pos_mujoco = _resample_linear(np.asarray(motion["dof_pos"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
+    ref = motion_preprocess.build_reference_arrays(
+        motion,
+        model_xml=str(GMR_G1_XML),
+        body_names=_sonic_body_names(),
+        target_fps=SONIC_PLAYBACK_HZ,
+    )
+    dof_pos_mujoco = ref.dof_pos
     dof_pos_sonic = dof_pos_mujoco[:, SONIC_JOINT_FROM_MUJOCO]
-    frames = dof_pos_mujoco.shape[0]
-
-    model = mujoco.MjModel.from_xml_path(str(GMR_G1_XML))
-    data = mujoco.MjData(model)
-    body_ids = np.array([model.body(name).id for name in _sonic_body_names()], dtype=np.int32)
-    body_pos = np.zeros((frames, len(BODY_INDEXES), 3), dtype=np.float64)
-    body_quat = np.zeros((frames, len(BODY_INDEXES), 4), dtype=np.float64)
-    for i in range(frames):
-        data.qpos[:3] = root_pos[i]
-        data.qpos[3:7] = root_quat_wxyz[i]
-        data.qpos[7 : 7 + dof_pos_mujoco.shape[1]] = dof_pos_mujoco[i]
-        mujoco.mj_forward(model, data)
-        body_pos[i] = data.xpos[body_ids]
-        body_quat[i] = data.xquat[body_ids]
-
-    joint_vel = _finite_diff(dof_pos_sonic, SONIC_PLAYBACK_HZ)
-    body_lin_vel = _finite_diff(body_pos, SONIC_PLAYBACK_HZ)
-    body_ang_vel = _angular_velocity_wxyz(body_quat, SONIC_PLAYBACK_HZ)
+    joint_vel = ref.dof_vel[:, SONIC_JOINT_FROM_MUJOCO]
+    body_pos = ref.body_pos
+    body_quat = ref.body_quat_wxyz
+    body_lin_vel = ref.body_lin_vel
+    body_ang_vel = ref.body_ang_vel
+    frames = ref.frames
 
     motion_dir = output_dir / motion_name
     _write_csv(motion_dir / "joint_pos.csv", dof_pos_sonic, [f"joint_{i}" for i in range(dof_pos_sonic.shape[1])])
@@ -285,8 +222,9 @@ def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, inst
     (motion_dir / "info.txt").write_text(
         f"Motion Information: {motion_name}\n"
         "==================================================\n\n"
-        f"source_fps: {fps}\nsonic_playback_hz: {SONIC_PLAYBACK_HZ}\nframes: {frames}\nsource_pkl: {gmr_pkl}\n"
+        f"source_fps: {ref.source_fps}\nsonic_playback_hz: {SONIC_PLAYBACK_HZ}\nframes: {frames}\nsource_pkl: {gmr_pkl}\n"
         f"velocity_hz: {SONIC_PLAYBACK_HZ}\n"
+        "preprocess_semantics: shared_gmr_reference_v1_holomotion_fk_then_interpolate\n"
     )
 
     if install:

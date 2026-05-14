@@ -250,3 +250,24 @@ Evidence:
 - For any result counted against `TRACKER.md`, record release ordering and
   HoloMotion metrics from `collect_holomotion_metrics.py`, or explicitly state
   when a fallback path does not meet the release-proof bridge standard.
+
+### Shared Preprocessor Alignment
+
+On 2026-05-14 `verification/scripts/motion_preprocess.py` became the shared
+GMR-reference preprocessor for both SONIC and HoloMotion verification exports.
+It mirrors the relevant HoloMotion preprocessing order for these cached GMR
+motions: run source-rate MuJoCo FK, derive HoloMotion-style velocity fields,
+then interpolate reference tensors to the 50Hz policy/playback rate. The only
+intentional generated-dance deviation remains the standard 2s neutral
+intro/outro; cutting is still done outside the converter by the cut builder.
+
+The first replacement chicken cut using this path is
+`dance_chicken_c03_neutral2s` from source start `12.0s`. Comparable
+release-proof evidence:
+
+- SONIC: `verification/artifacts/dance_chicken_c03_neutral2s_releaseproof/`,
+  zero falls/resets, `joint_rmse_mean_rad=0.1648`.
+- HoloMotion DDS:
+  `verification/artifacts/holomotion_chicken_c03_50hz_holdgate/`, CUDA provider
+  active, valid hold-gated release order, zero falls/resets,
+  `joint_rmse_mean_rad=0.1572`.

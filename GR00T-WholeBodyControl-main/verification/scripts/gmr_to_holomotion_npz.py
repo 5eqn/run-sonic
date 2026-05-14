@@ -16,7 +16,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import mujoco
 import numpy as np
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -24,6 +23,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import make_motion_variant
+import motion_preprocess
 import sonic_motion_pipeline as sonic
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -99,126 +99,30 @@ def _load_motion(path: Path) -> dict[str, Any]:
         return pickle.load(f)
 
 
-def _finite_diff(values: np.ndarray, fps: float) -> np.ndarray:
-    values = np.asarray(values, dtype=np.float64)
-    if len(values) <= 1:
-        return np.zeros_like(values)
-    return np.gradient(values, 1.0 / fps, axis=0, edge_order=1)
-
-
-def _resample_linear(values: np.ndarray, source_fps: float, target_fps: float) -> np.ndarray:
-    values = np.asarray(values, dtype=np.float64)
-    if len(values) <= 1 or abs(source_fps - target_fps) < 1e-9:
-        return values.copy()
-    duration_s = (len(values) - 1) / source_fps
-    new_frames = int(round(duration_s * target_fps)) + 1
-    old_t = np.arange(len(values), dtype=np.float64) / source_fps
-    new_t = np.arange(new_frames, dtype=np.float64) / target_fps
-    new_t[-1] = old_t[-1]
-    flat = values.reshape(len(values), -1)
-    out = np.empty((new_frames, flat.shape[1]), dtype=np.float64)
-    for col in range(flat.shape[1]):
-        out[:, col] = np.interp(new_t, old_t, flat[:, col])
-    return out.reshape((new_frames,) + values.shape[1:])
-
-
-def _resample_quat_xyzw(quat_xyzw: np.ndarray, source_fps: float, target_fps: float) -> np.ndarray:
-    from scipy.spatial.transform import Rotation as R, Slerp
-
-    quat_xyzw = np.asarray(quat_xyzw, dtype=np.float64)
-    if len(quat_xyzw) <= 1 or abs(source_fps - target_fps) < 1e-9:
-        return quat_xyzw.copy()
-    duration_s = (len(quat_xyzw) - 1) / source_fps
-    new_frames = int(round(duration_s * target_fps)) + 1
-    old_t = np.arange(len(quat_xyzw), dtype=np.float64) / source_fps
-    new_t = np.arange(new_frames, dtype=np.float64) / target_fps
-    new_t[-1] = old_t[-1]
-    q = quat_xyzw.copy()
-    for i in range(1, len(q)):
-        dots = np.sum(q[i - 1] * q[i], axis=-1)
-        q[i, dots < 0.0] *= -1.0
-    flat = q.reshape(len(q), -1, 4)
-    out = np.empty((new_frames, flat.shape[1], 4), dtype=np.float64)
-    for body in range(flat.shape[1]):
-        out[:, body] = Slerp(old_t, R.from_quat(flat[:, body]))(new_t).as_quat()
-    return out.reshape((new_frames,) + quat_xyzw.shape[1:])
-
-
-def _resample_motion(motion: dict[str, Any], target_fps: float) -> tuple[dict[str, Any], float]:
-    source_fps = float(motion["fps"])
-    if abs(source_fps - target_fps) < 1e-9:
-        return motion, source_fps
-    out = dict(motion)
-    out["root_pos"] = _resample_linear(np.asarray(motion["root_pos"]), source_fps, target_fps)
-    out["root_rot"] = _resample_quat_xyzw(np.asarray(motion["root_rot"]), source_fps, target_fps)
-    out["dof_pos"] = _resample_linear(np.asarray(motion["dof_pos"]), source_fps, target_fps)
-    out["fps"] = float(target_fps)
-    return out, source_fps
-
-
 def _quat_xyzw_to_wxyz(q: np.ndarray) -> np.ndarray:
-    return np.asarray(q)[..., [3, 0, 1, 2]]
+    return motion_preprocess.quat_xyzw_to_wxyz(q)
 
 
 def _quat_wxyz_to_xyzw(q: np.ndarray) -> np.ndarray:
-    return np.asarray(q)[..., [1, 2, 3, 0]]
+    return motion_preprocess.quat_wxyz_to_xyzw(q)
 
 
-def _angular_velocity_xyzw(quat_xyzw: np.ndarray, fps: float) -> np.ndarray:
-    from scipy.spatial.transform import Rotation as R
-
-    quat_xyzw = np.asarray(quat_xyzw, dtype=np.float64).copy()
-    if len(quat_xyzw) <= 1:
-        return np.zeros((len(quat_xyzw),) + quat_xyzw.shape[1:-1] + (3,), dtype=np.float64)
-    for i in range(1, len(quat_xyzw)):
-        dots = np.sum(quat_xyzw[i - 1] * quat_xyzw[i], axis=-1)
-        quat_xyzw[i, dots < 0.0] *= -1.0
-    rots = R.from_quat(quat_xyzw.reshape(-1, 4)).as_matrix().reshape(
-        *quat_xyzw.shape[:-1], 3, 3
+def _motion_to_arrays(motion: dict[str, Any], target_fps: float) -> tuple[dict[str, np.ndarray], motion_preprocess.ReferenceArrays]:
+    ref = motion_preprocess.build_reference_arrays(
+        motion,
+        model_xml=str(sonic.GMR_G1_XML),
+        body_names=HOLO_BODY_NAMES,
+        target_fps=target_fps,
     )
-    out = np.zeros((*quat_xyzw.shape[:-1], 3), dtype=np.float64)
-    dt = 1.0 / fps
-    for i in range(len(quat_xyzw)):
-        i0 = max(0, i - 1)
-        i1 = min(len(quat_xyzw) - 1, i + 1)
-        delta = R.from_matrix(rots[i1] @ np.swapaxes(rots[i0], -1, -2))
-        out[i] = delta.as_rotvec() / ((i1 - i0) * dt)
-    return out
-
-
-def _motion_to_arrays(motion: dict[str, Any]) -> dict[str, np.ndarray]:
-    fps = float(motion["fps"])
-    root_pos = np.asarray(motion["root_pos"], dtype=np.float64)
-    root_rot_xyzw = np.asarray(motion["root_rot"], dtype=np.float64)
-    dof_pos = np.asarray(motion["dof_pos"], dtype=np.float64)
-
-    model = mujoco.MjModel.from_xml_path(str(sonic.GMR_G1_XML))
-    data = mujoco.MjData(model)
-    body_ids = np.asarray([model.body(name).id for name in HOLO_BODY_NAMES], dtype=np.int32)
-    body_pos = np.zeros((len(dof_pos), len(HOLO_BODY_NAMES), 3), dtype=np.float64)
-    body_quat_xyzw = np.zeros((len(dof_pos), len(HOLO_BODY_NAMES), 4), dtype=np.float64)
-
-    root_quat_wxyz = _quat_xyzw_to_wxyz(root_rot_xyzw)
-    for i in range(len(dof_pos)):
-        data.qpos[:3] = root_pos[i]
-        data.qpos[3:7] = root_quat_wxyz[i]
-        data.qpos[7 : 7 + dof_pos.shape[1]] = dof_pos[i]
-        mujoco.mj_forward(model, data)
-        body_pos[i] = data.xpos[body_ids]
-        body_quat_xyzw[i] = _quat_wxyz_to_xyzw(data.xquat[body_ids])
-
-    dof_vel = _finite_diff(dof_pos, fps)
-    body_vel = _finite_diff(body_pos, fps)
-    body_ang_vel = _angular_velocity_xyzw(body_quat_xyzw, fps)
     return {
-        "ref_dof_pos": dof_pos.astype(np.float32),
-        "ref_dof_vel": dof_vel.astype(np.float32),
-        "ref_global_translation": body_pos.astype(np.float32),
-        "ref_global_rotation_quat": body_quat_xyzw.astype(np.float32),
-        "ref_global_velocity": body_vel.astype(np.float32),
-        "ref_global_angular_velocity": body_ang_vel.astype(np.float32),
-        "frame_flag": _frame_flags(len(dof_pos)),
-    }
+        "ref_dof_pos": ref.dof_pos.astype(np.float32),
+        "ref_dof_vel": ref.dof_vel.astype(np.float32),
+        "ref_global_translation": ref.body_pos.astype(np.float32),
+        "ref_global_rotation_quat": ref.body_quat_xyzw.astype(np.float32),
+        "ref_global_velocity": ref.body_lin_vel.astype(np.float32),
+        "ref_global_angular_velocity": ref.body_ang_vel.astype(np.float32),
+        "frame_flag": _frame_flags(ref.frames),
+    }, ref
 
 
 def _frame_flags(frames: int) -> np.ndarray:
@@ -257,15 +161,14 @@ def convert_motion(
             joint_scales={},
         )
 
-    motion, source_fps = _resample_motion(motion, target_fps)
-    arrays = _motion_to_arrays(motion)
+    arrays, ref = _motion_to_arrays(motion, target_fps)
     frames = int(arrays["ref_dof_pos"].shape[0])
-    fps = float(motion["fps"])
+    fps = float(ref.fps)
     metadata = {
         "motion_key": motion_key,
         "raw_motion_key": source_gmr.stem,
         "motion_fps": fps,
-        "source_motion_fps": source_fps,
+        "source_motion_fps": ref.source_fps,
         "target_motion_fps": float(target_fps),
         "num_frames": frames,
         "wallclock_len": float((frames - 1) / fps) if frames > 1 else 0.0,
@@ -275,7 +178,8 @@ def convert_motion(
         "valid_prefix_len": frames,
         "source_gmr": str(source_gmr),
         "neutral_ramp": bool(neutral_ramp),
-        "resampled_to_target_fps": abs(source_fps - fps) > 1e-9,
+        "resampled_to_target_fps": ref.resampled_to_target_fps,
+        "preprocess_semantics": "shared_gmr_reference_v1_holomotion_fk_then_interpolate",
         "neutral_gate": {
             "generated_dance": _is_generated_dance(motion_key),
             "required_transition_seconds": 2.0 if _is_generated_dance(motion_key) else None,
@@ -294,7 +198,7 @@ def convert_motion(
         "source_frames": source_frames,
         "output_frames": frames,
         "fps": fps,
-        "source_fps": source_fps,
+        "source_fps": ref.source_fps,
         "target_fps": float(target_fps),
         "neutral_ramp": bool(neutral_ramp),
         "robot_config": str(HOLO_ROBOT_CONFIG),
