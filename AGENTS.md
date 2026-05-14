@@ -350,3 +350,22 @@ Example workflow:
   outputs with `verification/scripts/validate_holomotion_npz.py`; the first
   `dance_heart111_neutral2s_holomotion.npz` validation passed with 29 DOFs,
   30 bodies, and max quaternion norm error `4.76e-08`.
+- For HoloMotion standalone MuJoCo evaluation, use
+  `verification/scripts/run_holomotion_mujoco_eval.sh <motion.npz>`. It sets
+  `PYTHONPATH`, `MUJOCO_GL=egl`, and `LD_LIBRARY_PATH` for `.venv_motion` CUDA
+  libraries so ONNX Runtime uses `CUDAExecutionProvider`.
+- The HoloMotion G1 `meshes` symlink was repointed to
+  `/workspace/run-sonic/unitree_mujoco/unitree_robots/g1/meshes`; the checkout's
+  original `thirdparties/HoloMotion_assets` symlink target is absent.
+- `.venv_motion` HoloMotion evaluator dependencies added on 2026-05-14:
+  `onnx`, `onnxruntime-gpu==1.18.1`, `ray`, `loguru`, plus CUDA 11 provider
+  libraries (`nvidia-cublas/cu11`, `cudnn/cu11`, `cuda-runtime/cu11`,
+  `cufft/cu11`, `curand/cu11`, `cusolver/cu11`, `cusparse/cu11`, `nvtx/cu11`).
+  `pip check`, `torch.cuda.is_available()`, and `nvidia-smi` passed afterward.
+- Standalone HoloMotion CUDA smoke run:
+  `dance_heart111_neutral2s_holomotion` completed with ONNX Runtime providers
+  `['CUDAExecutionProvider', 'CPUExecutionProvider']`; output NPZ:
+  `HoloMotion/deployment/unitree_g1_ros2_29dof/src/models/motion_tracking_model/exported/mujoco_output_model/dance_heart111_neutral2s_holomotion_robot.npz`.
+  Direct joint RMSE from `robot_dof_pos` vs `ref_dof_pos` was `0.17865 rad`
+  over 1182 frames. This is fallback evidence, not release-proof bridge
+  evidence, because no independent support-release ordering is involved.

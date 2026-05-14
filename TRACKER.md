@@ -10,6 +10,7 @@
   - [x] Added `verification/scripts/validate_holomotion_npz.py` and validated `dance_heart111_neutral2s_holomotion.npz`.
   - [x] Recorded the generated-dance testing gate: every generated dance full-run or cut-clip test must include the standard 2.0s neutral intro/outro before playback; raw generated clips can fall at the beginning and are not comparable evidence.
   - [x] Generated and validated full-run HoloMotion NPZ clips with the required 2s neutral transition for `dance_chicken`, `dance_heart111`, `dance_maimai`, `dance_phony`, and `dance_readyforit`; manifest is `motion_pipeline_out/holomotion_npz/dance_full_validation_manifest.json`.
+  - [x] Added `verification/scripts/run_holomotion_mujoco_eval.sh` and verified standalone HoloMotion MuJoCo evaluation on `dance_heart111_neutral2s_holomotion` with ONNX Runtime CUDA provider active; direct joint RMSE was `0.17865 rad` over 1182 frames. This is fallback evidence only, not release-proof bridge evidence.
   - [ ] Run HoloMotion motion tracking with release-proof decoupled simulator, or install/expose ROS2 if needed.
   - [ ] Calculate HoloMotion RMSE and compare to SONIC release-proof runs.
 - [ ] run motion tracking assessment also based on cut clips (2 + 5 + 2 seconds), choose clips that can achieve low RMSE in the full run, choose about 6 distinct subclips freely from dance "chicken", "phony" and "heart111". Compare HoloMotion and SONIC Sim2Sim performance.

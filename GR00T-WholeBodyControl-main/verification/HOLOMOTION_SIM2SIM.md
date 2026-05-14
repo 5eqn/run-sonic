@@ -21,6 +21,19 @@ this container session. Until ROS2 is installed or exposed, use the standalone
 HoloMotion MuJoCo evaluator only as fallback evidence and document that it is
 not the same release-proof real-robot bridge standard.
 
+Additional standalone evaluator setup completed on 2026-05-14:
+
+- `.venv_motion` has CUDA Torch working and now includes `onnx`,
+  `onnxruntime-gpu==1.18.1`, `ray`, and `loguru`.
+- CUDA 11 provider libraries were installed into `.venv_motion` for ONNX
+  Runtime. With the wrapper below, HoloMotion policy sessions report providers
+  `['CUDAExecutionProvider', 'CPUExecutionProvider']`.
+- `pip check`, `torch.cuda.is_available()`, and `nvidia-smi` were rechecked
+  after the dependency changes.
+- The HoloMotion G1 mesh symlink
+  `HoloMotion/assets/robots/unitree/G1/meshes` now resolves to the existing
+  Unitree meshes under `/workspace/run-sonic/unitree_mujoco/unitree_robots/g1/meshes`.
+
 ## GMR to HoloMotion NPZ Conversion
 
 Script:
@@ -67,6 +80,39 @@ Validation result:
   `[T, 29]`.
 - Every clip has HoloMotion body arrays with shape `[T, 30, *]`.
 - Quaternion max norm error is below `4.8e-08` for all clips.
+
+## Standalone MuJoCo Evaluator
+
+Wrapper:
+
+- `verification/scripts/run_holomotion_mujoco_eval.sh`
+
+The wrapper runs HoloMotion's standalone MuJoCo evaluator with the generated NPZ
+schema, the installed motion ONNX model, and the CUDA library path required by
+ONNX Runtime:
+
+```bash
+./verification/scripts/run_holomotion_mujoco_eval.sh \
+  /workspace/run-sonic/motion_pipeline_out/holomotion_npz/dance_heart111_neutral2s_holomotion.npz
+```
+
+Verified smoke result:
+
+- Motion: `dance_heart111_neutral2s_holomotion`
+- Providers: `['CUDAExecutionProvider', 'CPUExecutionProvider']`
+- Output:
+  `HoloMotion/deployment/unitree_g1_ros2_29dof/src/models/motion_tracking_model/exported/mujoco_output_model/dance_heart111_neutral2s_holomotion_robot.npz`
+- Frames: 1182
+- Direct joint RMSE from `robot_dof_pos` vs `ref_dof_pos`:
+  `0.17865 rad`
+- Shapes: `robot_dof_pos` `[1182, 29]`, `robot_global_translation`
+  `[1182, 30, 3]`
+
+This is only standalone HoloMotion MuJoCo evidence. It does not satisfy the
+release-proof decoupled simulator standard from `TRACKER.md` because it
+teleports the simulated robot to the reference frame and starts policy playback
+inside one evaluator process, with no independent support release event to
+prove.
 
 ## Next Work
 
