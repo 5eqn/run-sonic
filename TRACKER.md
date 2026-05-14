@@ -19,5 +19,6 @@
   - [x] Added `verification/scripts/build_dance_cut_clips.py` to create fixed comparable cut inputs without HoloMotion default slicing/cutting logic.
   - [x] Generated six cut inputs (`dance_chicken_c01/c02`, `dance_phony_c01/c02`, `dance_heart111_c01/c02`, all `_neutral2s`) with matching installed SONIC references and validated HoloMotion NPZs; manifest is `motion_pipeline_out/dance_cut_clips/manifest.json` and notes are in `GR00T-WholeBodyControl-main/verification/DANCE_CUT_CLIPS.md`.
   - [ ] Run SONIC release-proof motion tracking on selected cut clips and collect RMSE/release-order evidence.
+    - [x] SONIC release-proof smoke run for `dance_heart111_c01_neutral2s`: zero falls/resets, release confirmed before `T`, `joint_rmse_mean_rad=0.1200`; artifacts under `GR00T-WholeBodyControl-main/verification/artifacts/dance_heart111_c01_neutral2s_releaseproof/`.
   - [ ] Run comparable HoloMotion motion tracking on the same cut clips and compare RMSE to SONIC.
 - [ ] run motion tracking assessment based on some SONIC clips that SONIC itself handles well, like ("walk..." and "macarena"), choose 4 distinct clips. Assess in HoloMotion abd SONIC and compare them.

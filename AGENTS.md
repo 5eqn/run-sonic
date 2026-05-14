@@ -391,3 +391,9 @@ Example workflow:
   `GR00T-WholeBodyControl-main/verification/DANCE_CUT_CLIPS.md`. These are
   verified inputs only; the tracker comparison item remains open until
   release-proof SONIC/HoloMotion RMSE runs exist.
+- SONIC cut-clip smoke evidence:
+  `dance_heart111_c01_neutral2s_releaseproof` completed with zero falls/resets,
+  valid release order (`support_active=0` before `T`), and
+  `joint_rmse_mean_rad=0.1200` (`lag_aligned_joint_rmse_mean_rad=0.1141` at
+  `0.06s`). Artifact directory:
+  `GR00T-WholeBodyControl-main/verification/artifacts/dance_heart111_c01_neutral2s_releaseproof/`.

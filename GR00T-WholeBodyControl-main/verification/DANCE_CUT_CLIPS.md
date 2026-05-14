@@ -58,7 +58,7 @@ frames.
 
 ## Verification Performed
 
-After generation, these checks were run:
+After generation, these input checks were run:
 
 ```bash
 find GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example -maxdepth 1 \
@@ -90,9 +90,52 @@ Observed summary:
 - Every HoloMotion NPZ validation reports `272` frames.
 - Every installed SONIC `joint_pos.csv` has `453` data rows.
 
+## SONIC Release-Proof Smoke Run
+
+One cut clip has been run through the same release-proof SONIC motion-tracking
+path used by the full-motion verification.
+
+Run:
+
+- `verification/artifacts/dance_heart111_c01_neutral2s_releaseproof/`
+
+Command:
+
+```bash
+cd GR00T-WholeBodyControl-main
+.venv_sim/bin/python verification/scripts/run_motion_sequence.py \
+  dance_heart111_c01_neutral2s_releaseproof \
+  --duration 80 \
+  --no-viewer \
+  --motion-name dance_heart111_c01_neutral2s \
+  --init-reference /workspace/run-sonic/GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/dance_heart111_c01_neutral2s \
+  --startup-timeout 180 \
+  --playback-timeout 90 \
+  --publish-every 4 --log-every 4 --cmd-log-every 4
+```
+
+Release-order evidence:
+
+- `sequence_events.csv` records `control_state_observed`.
+- `release_file_touched` occurs after CONTROL was observed.
+- `support_release_confirmed` records `support_active=0`.
+- `sent_key_T` and `motion_playing_observed` occur only after support release.
+
+Metrics:
+
+- `fall_warning_count: 0`
+- `time_reset_count: 0`
+- `joint_rmse_mean_rad: 0.1200`
+- `lower_body_rmse_mean_rad: 0.1277`
+- `upper_body_rmse_mean_rad: 0.1096`
+- lag-aligned joint RMSE: `0.1141` at `0.06s`
+- deploy policy mean: about `126.9us`
+- obs-to-motor mean: about `1610.3us`
+
 ## Next Work
 
-Run SONIC release-proof motion tracking for the installed cut clips, then run
-the same selected cuts through HoloMotion once a release-proof HoloMotion bridge
+Run release-proof SONIC motion tracking for the remaining selected cut clips,
+then run the same cuts through HoloMotion once a release-proof HoloMotion bridge
 or ROS2 deployment route is available. Do not mark the cut-clip tracker item
-complete until those comparisons have actual RMSE and release-order evidence.
+complete until the SONIC-vs-HoloMotion comparison has actual RMSE and
+release-order evidence.
