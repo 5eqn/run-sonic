@@ -316,3 +316,8 @@ Example workflow:
   (`fall_warning_count=1107`, `joint_rmse_mean_rad=0.3748`, lag-aligned
   `0.3662`). Continue with motion-quality/root-convention fixes rather than
   more simple joint smoothing alone.
+- A per-joint acceleration profile tuned from `heart111`/`maimai` RMSE also
+  failed: it preserved the good clips (`heart111` `0.0313` RMSE, `maimai`
+  `0.00866` RMSE) but `dance_phony_perjointaccel_neutral2s_releaseproof` had
+  `fall_warning_count=2418` and `joint_rmse_mean_rad=0.4689`. More aggressive
+  per-joint smoothing can make tracking worse.

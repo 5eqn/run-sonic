@@ -70,6 +70,23 @@ def _limit_accel(values: np.ndarray, max_accel: float) -> np.ndarray:
     return out
 
 
+def _limit_accel_profile(values: np.ndarray, max_accel_by_joint: np.ndarray) -> np.ndarray:
+    values = np.asarray(values, dtype=np.float64)
+    max_accel_by_joint = np.asarray(max_accel_by_joint, dtype=np.float64)
+    if len(values) < 3:
+        return values.copy()
+    if values.ndim != 2 or max_accel_by_joint.shape != (values.shape[1],):
+        raise ValueError("acceleration profile length must match joint dimension")
+    out = values.copy()
+    limits = np.maximum(max_accel_by_joint, 0.0)
+    for i in range(2, len(out)):
+        prev_step = out[i - 1] - out[i - 2]
+        desired_step = values[i] - out[i - 1]
+        accel = desired_step - prev_step
+        out[i] = out[i - 1] + prev_step + np.clip(accel, -limits, limits)
+    return out
+
+
 def _limit_source_deviation(source: np.ndarray, values: np.ndarray, max_deviation: float) -> np.ndarray:
     source = np.asarray(source, dtype=np.float64)
     values = np.asarray(values, dtype=np.float64)
@@ -85,6 +102,7 @@ def smooth_motion(
     smooth_root_pos: bool,
     max_joint_step: float,
     max_joint_accel: float,
+    max_joint_accel_profile: np.ndarray | None,
     max_source_deviation: float,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     out = dict(motion)
@@ -93,7 +111,10 @@ def smooth_motion(
 
     out_root_pos = _smooth_array(source_root_pos, window, polyorder) if smooth_root_pos else source_root_pos.copy()
     out_dof = _smooth_array(source_dof, window, polyorder)
-    out_dof = _limit_accel(out_dof, max_joint_accel)
+    if max_joint_accel_profile is not None:
+        out_dof = _limit_accel_profile(out_dof, max_joint_accel_profile)
+    else:
+        out_dof = _limit_accel(out_dof, max_joint_accel)
     out_dof = _limit_steps(out_dof, max_joint_step)
     out_dof = _limit_source_deviation(source_dof, out_dof, max_source_deviation)
 
@@ -109,6 +130,9 @@ def smooth_motion(
         "smooth_root_pos": bool(smooth_root_pos),
         "max_joint_step": float(max_joint_step),
         "max_joint_accel": float(max_joint_accel),
+        "max_joint_accel_profile": (
+            None if max_joint_accel_profile is None else [float(x) for x in max_joint_accel_profile]
+        ),
         "max_source_deviation": float(max_source_deviation),
         "diff": {
             "root_pos": _diff_stats(source_root_pos, out_root_pos),
@@ -116,6 +140,13 @@ def smooth_motion(
         },
     }
     return out, summary
+
+
+def _parse_float_list(raw: str) -> np.ndarray:
+    values = [float(item) for item in raw.split(",") if item.strip()]
+    if not values:
+        raise ValueError("expected a non-empty comma-separated float list")
+    return np.asarray(values, dtype=np.float64)
 
 
 def main() -> None:
@@ -139,6 +170,10 @@ def main() -> None:
         help="Clamp per-frame per-joint delta changes in GMR joint space; 0 disables",
     )
     parser.add_argument(
+        "--max-joint-accel-profile",
+        help="Comma-separated per-joint acceleration limits; overrides --max-joint-accel",
+    )
+    parser.add_argument(
         "--max-source-deviation",
         type=float,
         default=0.0,
@@ -155,6 +190,7 @@ def main() -> None:
     args.output_dir = args.output_dir.resolve()
     with args.source_gmr.open("rb") as f:
         motion = pickle.load(f)
+    accel_profile = _parse_float_list(args.max_joint_accel_profile) if args.max_joint_accel_profile else None
 
     smoothed, summary = smooth_motion(
         motion,
@@ -163,6 +199,7 @@ def main() -> None:
         smooth_root_pos=args.smooth_root_pos,
         max_joint_step=args.max_joint_step,
         max_joint_accel=args.max_joint_accel,
+        max_joint_accel_profile=accel_profile,
         max_source_deviation=args.max_source_deviation,
     )
     if args.neutral_ramp:

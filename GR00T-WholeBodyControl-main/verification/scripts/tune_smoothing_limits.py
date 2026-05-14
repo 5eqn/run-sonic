@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
@@ -37,6 +39,29 @@ def _measure(motion: dict[str, Any], step: float, accel: float) -> dict[str, flo
         smooth_root_pos=False,
         max_joint_step=step,
         max_joint_accel=accel,
+        max_joint_accel_profile=None,
+        max_source_deviation=0.0,
+    )
+    diff = summary["diff"]["dof_pos"]
+    return {
+        "rmse": float(diff["rmse"]),
+        "mean_abs": float(diff["mean_abs"]),
+        "max_abs": float(diff["max_abs"]),
+    }
+
+
+def _measure_accel_profile(
+    motion: dict[str, Any],
+    max_joint_accel_profile,
+) -> dict[str, float]:
+    _, summary = smooth_gmr_motion.smooth_motion(
+        motion,
+        window=1,
+        polyorder=0,
+        smooth_root_pos=False,
+        max_joint_step=0.0,
+        max_joint_accel=0.0,
+        max_joint_accel_profile=max_joint_accel_profile,
         max_source_deviation=0.0,
     )
     diff = summary["diff"]["dof_pos"]
@@ -72,6 +97,58 @@ def _sweep(
     return rows
 
 
+def _build_per_joint_accel_profile(
+    motions: dict[str, dict[str, Any]],
+    values: list[float],
+    max_allowed_joint_rmse: float,
+) -> dict[str, Any]:
+    first_motion = next(iter(motions.values()))
+    joint_count = len(first_motion["dof_pos"][0])
+    thresholds = []
+    per_joint = []
+    for joint_index in range(joint_count):
+        chosen = values[-1]
+        chosen_stats = {}
+        for value in values:
+            stats = {}
+            passes = True
+            for name, motion in motions.items():
+                source = np.asarray(motion["dof_pos"], dtype=float)[:, joint_index : joint_index + 1]
+                smoothed = smooth_gmr_motion._limit_accel(source, value)
+                diff = smoothed - source
+                rmse = float((diff * diff).mean() ** 0.5)
+                stats[name] = {
+                    "rmse": rmse,
+                    "mean_abs": float(abs(diff).mean()),
+                    "max_abs": float(abs(diff).max()),
+                }
+                if rmse > max_allowed_joint_rmse:
+                    passes = False
+            if passes:
+                chosen = value
+                chosen_stats = stats
+                break
+        thresholds.append(chosen)
+        per_joint.append(
+            {
+                "joint_index": joint_index,
+                "value": chosen,
+                "motions": chosen_stats,
+            }
+        )
+    profile_stats = {
+        name: _measure_accel_profile(motion, thresholds)
+        for name, motion in motions.items()
+    }
+    return {
+        "kind": "per_joint_accel",
+        "values": thresholds,
+        "max_allowed_joint_rmse": max_allowed_joint_rmse,
+        "profile_stats": profile_stats,
+        "per_joint": per_joint,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--gmr-dir", type=Path, required=True)
@@ -90,6 +167,8 @@ def main() -> None:
         "--accel-values",
         default="0.25,0.30,0.35,0.40,0.45,0.50,0.55,0.60,0.65,0.70,0.75,0.80,0.85,0.90,1.00",
     )
+    parser.add_argument("--include-per-joint-accel-profile", action="store_true")
+    parser.add_argument("--max-allowed-joint-rmse", type=float, default=0.05)
     parser.add_argument("--output-json", type=Path)
     args = parser.parse_args()
 
@@ -115,6 +194,12 @@ def main() -> None:
         "first_passing": first_passing,
         "rows": rows,
     }
+    if args.include_per_joint_accel_profile:
+        result["per_joint_accel_profile"] = _build_per_joint_accel_profile(
+            motions,
+            _parse_values(args.accel_values),
+            args.max_allowed_joint_rmse,
+        )
 
     text = json.dumps(result, indent=2)
     if args.output_json:

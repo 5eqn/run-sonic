@@ -116,6 +116,11 @@ Preservation proof:
 - A combined `step=0.15` plus `accel=0.14` variant was rejected before sim
   because it changed `dance_heart111` by `0.0521 rad` RMSE, above the
   `0.05 rad` preservation gate.
+- A per-joint acceleration profile was also tuned from `dance_heart111` and
+  `dance_maimai` per-joint RMSE:
+  `motion_pipeline_out/attempt_smoothing_tuning/heart111_maimai_perjoint_accel_profile.json`.
+  The profile changed `dance_heart111` by `0.0313 rad` RMSE and
+  `dance_maimai` by `0.00866 rad` RMSE.
 
 Generated review videos:
 
@@ -123,6 +128,7 @@ Generated review videos:
 - `motion_pipeline_out/attempt_steplimit035/renders/dance_phony_steplimit035_neutral2s_g1.mp4`
 - `motion_pipeline_out/attempt_step015/renders/dance_phony_step015_neutral2s_g1.mp4`
 - `motion_pipeline_out/attempt_acc0125/renders/dance_phony_acc0125_neutral2s_g1.mp4`
+- `motion_pipeline_out/attempt_perjointaccel/renders/dance_phony_perjointaccel_neutral2s_g1.mp4`
 
 Sim results:
 
@@ -139,10 +145,14 @@ Sim results:
 - `dance_phony_acc0125_neutral2s_releaseproof`: 2.0s neutral ramp, zero
   slowing/scaling, `fall_warning_count=1107`, `time_reset_count=0`,
   `joint_rmse_mean_rad=0.3748`, lag-aligned `0.3662`.
+- `dance_phony_perjointaccel_neutral2s_releaseproof`: 2.0s neutral ramp, zero
+  slowing/scaling, `fall_warning_count=2418`, `time_reset_count=0`,
+  `joint_rmse_mean_rad=0.4689`, lag-aligned `0.4634`.
 
 Conclusion:
 
 RMSE-tuned acceleration limiting is directionally better than the baseline and
-step limiting, but it still fails the zero-fall / `<0.2` RMSE gate. Smoothing is
-therefore useful evidence but not yet the final fix for `dance_phony`; continue
-with motion-quality repair or generated-pose/root convention debugging.
+step limiting, but it still fails the zero-fall / `<0.2` RMSE gate. The
+per-joint profile was more aggressive but worse in sim. Smoothing is therefore
+useful evidence but not yet the final fix for `dance_phony`; continue with
+motion-quality repair or generated-pose/root convention debugging.
