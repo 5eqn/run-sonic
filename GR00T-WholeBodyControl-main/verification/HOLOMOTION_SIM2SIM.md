@@ -126,6 +126,7 @@ Scripts:
 
 - `verification/scripts/run_holomotion_policy_dds.py`
 - `verification/scripts/run_holomotion_sequence.py`
+- `verification/scripts/collect_holomotion_metrics.py`
 
 These are verification-only glue scripts for the open HoloMotion bridge task.
 They keep stock HoloMotion ROS2 deploy source untouched, run the exported
@@ -183,13 +184,69 @@ debugging, likely around the direct harness's action/observation frame
 conventions or HoloMotion deploy state handling, before calculating HoloMotion
 RMSE against SONIC.
 
+### 50Hz Hold-Gated Cut-Clip Result
+
+On 2026-05-14 the cut-clip HoloMotion NPZ conversion was fixed to resample
+references to HoloMotion's 50Hz policy cadence. The six cut NPZs under
+`motion_pipeline_out/dance_cut_clips/holomotion_npz/` now validate with
+`453` frames, `motion_fps=50.0`, `source_motion_fps=30.0`, and
+`resampled_to_target_fps=true`. The earlier `272` frame/30Hz cut NPZs are
+obsolete for direct DDS comparison runs.
+
+`run_holomotion_sequence.py` now also requires a pre-release hold/convergence
+gate by default: it publishes HoloMotion frame-0 targets while root support is
+active, logs target-vs-measured joint errors in `holomotion_policy_log.csv`,
+and touches `release_support` only after the final hold samples pass the
+configured mean/max error thresholds.
+
+Verified command:
+
+```bash
+cd GR00T-WholeBodyControl-main
+.venv_sim/bin/python verification/scripts/run_holomotion_sequence.py \
+  holomotion_heart111_c01_50hz_holdgate \
+  --motion-npz /workspace/run-sonic/motion_pipeline_out/dance_cut_clips/holomotion_npz/dance_heart111_c01_neutral2s_holomotion.npz \
+  --motion-name dance_heart111_c01_neutral2s \
+  --init-reference /workspace/run-sonic/GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/dance_heart111_c01_neutral2s \
+  --duration 35 --no-viewer \
+  --startup-timeout 120 --playback-timeout 90 \
+  --publish-every 4 --log-every 4 --cmd-log-every 4 \
+  --pre-release-hold-seconds 2.0 \
+  --pre-release-hold-samples 20 \
+  --pre-release-mean-abs-threshold 0.08 \
+  --pre-release-max-abs-threshold 0.35
+
+.venv_motion/bin/python verification/scripts/collect_holomotion_metrics.py \
+  verification/artifacts/holomotion_heart111_c01_50hz_holdgate
+```
+
+Evidence:
+
+- Artifact directory:
+  `verification/artifacts/holomotion_heart111_c01_50hz_holdgate/`
+- `holomotion_policy_meta.json`: providers
+  `['CUDAExecutionProvider', 'CPUExecutionProvider']`, `n_fut_frames=10`,
+  `effective_context_len=32`, `policy_hz=50.0`.
+- `sequence_events.csv`: `control_state_observed`, then
+  `pre_release_hold_converged`, then `release_file_touched`, then
+  `support_release_confirmed` with `support_active=0`, then `sent_key_T` and
+  `motion_playing_observed`.
+- Pre-release convergence gate: final 20 hold samples had mean/max
+  target-vs-measured joint error about `0.0158/0.0467 rad`.
+- `analysis_summary.json`: zero simulator fall warnings, zero time resets,
+  minimum root height about `0.425m`.
+- `metrics_summary.json`: `joint_rmse_mean_rad=0.1539`, lower body `0.1604`,
+  upper body `0.1419`, lag-aligned `0.1537`.
+- Comparable SONIC cut run:
+  `verification/artifacts/dance_heart111_c01_neutral2s_releaseproof/` with
+  `joint_rmse_mean_rad=0.1200`.
+
 ## Next Work
 
 - Keep `neutral2s` in the generated dance NPZ names and manifests unless a
   later task is explicitly testing the raw beginning-fall failure mode.
-- Continue debugging the direct DDS harness, or install/expose ROS2 for the
-  stock HoloMotion deploy route if direct command/observation semantics remain
-  ambiguous.
-- For any result counted against `TRACKER.md`, record release ordering or
-  explicitly state when a fallback path does not meet the release-proof bridge
-  standard.
+- Continue running the remaining five cut clips through the 50Hz hold-gated
+  direct DDS path and compare each against the SONIC release-proof table.
+- For any result counted against `TRACKER.md`, record release ordering and
+  HoloMotion metrics from `collect_holomotion_metrics.py`, or explicitly state
+  when a fallback path does not meet the release-proof bridge standard.

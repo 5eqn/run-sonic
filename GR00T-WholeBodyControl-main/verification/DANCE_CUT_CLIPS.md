@@ -53,9 +53,11 @@ The six generated clips are:
 For each clip, the 30 Hz GMR output contains 150 source frames plus 60 neutral
 transition frames on each side and one neutral endpoint frame on each side
 (`272` frames total). The installed SONIC references are resampled to 50 Hz and
-contain `453` `joint_pos.csv` rows. The HoloMotion NPZs validate as finite
-float32 arrays with 29 DOFs, 30 bodies, normalized quaternions, and `272`
-frames.
+contain `453` `joint_pos.csv` rows. The HoloMotion NPZs are also resampled to
+50 Hz for direct DDS comparison and validate as finite float32 arrays with
+29 DOFs, 30 bodies, normalized quaternions, and `453` frames. Earlier
+30Hz/`272`-frame HoloMotion cut NPZs are obsolete for direct DDS comparison
+because the HoloMotion policy runs at 50Hz.
 
 ## Verification Performed
 
@@ -88,7 +90,7 @@ Observed summary:
   transition out`.
 - Every source segment has `150` frames at 30 Hz.
 - Every neutral transition has `60` frames per side.
-- Every HoloMotion NPZ validation reports `272` frames.
+- Every HoloMotion NPZ validation reports `453` frames at 50Hz.
 - Every installed SONIC `joint_pos.csv` has `453` data rows.
 
 ## SONIC Release-Proof Runs
@@ -170,7 +172,11 @@ Metrics:
 
 ## Next Work
 
-Run the same cuts through HoloMotion once a release-proof HoloMotion bridge or
-ROS2 deployment route is available. Do not mark the cut-clip tracker item
-complete until the SONIC-vs-HoloMotion comparison has actual RMSE and
+Run the remaining cuts through the HoloMotion 50Hz hold-gated direct DDS path.
+The first comparable HoloMotion cut evidence is
+`verification/artifacts/holomotion_heart111_c01_50hz_holdgate/`: valid
+hold-gated release order, zero falls/resets, CUDA provider active, and
+`joint_rmse_mean_rad=0.1539` versus SONIC's `0.1200` on the same
+`dance_heart111_c01_neutral2s` cut. Do not mark the cut-clip tracker item
+complete until all six selected cuts have comparable HoloMotion RMSE and
 release-order evidence.

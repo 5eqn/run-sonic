@@ -71,6 +71,43 @@ def wait_policy_event(event_log: Path, event: str, timeout_s: float) -> None:
     raise TimeoutError(f"Timed out waiting for {event} in {event_log}")
 
 
+def wait_policy_hold_converged(
+    policy_log: Path,
+    min_samples: int,
+    mean_abs_threshold: float,
+    max_abs_threshold: float,
+    timeout_s: float,
+) -> tuple[int, float, float]:
+    deadline = time.monotonic() + timeout_s
+    last_error = "no policy log rows"
+    while time.monotonic() < deadline:
+        if policy_log.exists():
+            try:
+                rows = list(csv.DictReader(policy_log.open()))
+            except (OSError, csv.Error):
+                rows = []
+            if len(rows) >= min_samples:
+                sample = rows[-min_samples:]
+                mean_errors = []
+                max_errors = []
+                for row in sample:
+                    target = [float(row[f"target_q_{i}"]) for i in range(29)]
+                    measured = [float(row[f"measured_q_{i}"]) for i in range(29)]
+                    abs_err = [abs(a - b) for a, b in zip(target, measured)]
+                    mean_errors.append(sum(abs_err) / len(abs_err))
+                    max_errors.append(max(abs_err))
+                mean_abs = sum(mean_errors) / len(mean_errors)
+                max_abs = max(max_errors)
+                if mean_abs <= mean_abs_threshold and max_abs <= max_abs_threshold:
+                    return len(rows), mean_abs, max_abs
+                last_error = (
+                    f"samples={len(rows)} mean_abs={mean_abs:.6f} "
+                    f"max_abs={max_abs:.6f}"
+                )
+        time.sleep(0.1)
+    raise TimeoutError(f"Timed out waiting for HoloMotion hold convergence: {last_error}")
+
+
 def is_generated_dance(name: str | None) -> bool:
     return bool(name and name.startswith("dance_"))
 
@@ -114,6 +151,10 @@ def main() -> int:
     parser.add_argument("--publish-every", type=int, default=4)
     parser.add_argument("--log-every", type=int, default=4)
     parser.add_argument("--cmd-log-every", type=int, default=4)
+    parser.add_argument("--pre-release-hold-seconds", type=float, default=2.0)
+    parser.add_argument("--pre-release-hold-samples", type=int, default=20)
+    parser.add_argument("--pre-release-mean-abs-threshold", type=float, default=0.08)
+    parser.add_argument("--pre-release-max-abs-threshold", type=float, default=0.35)
     parser.add_argument("--allow-raw-generated-dance", action="store_true")
     args, sim_extra = parser.parse_known_args()
 
@@ -136,6 +177,7 @@ def main() -> int:
     sim_root_log = artifact_dir / "sim_root_qpos.csv"
     event_log = artifact_dir / "sequence_events.csv"
     policy_event_log = artifact_dir / "holomotion_sequence_events.csv"
+    policy_log = artifact_dir / "holomotion_policy_log.csv"
     event_f = event_log.open("w", newline="")
     writer = csv.writer(event_f)
     writer.writerow(["event", "monotonic_s", "wall_time_s", "sim_time_s", "support_active", "detail"])
@@ -229,6 +271,23 @@ def main() -> int:
         log_event("sequence_start", f"run_name={args.run_name};motion={motion_label}")
         wait_policy_event(policy_event_log, "policy_ready", args.startup_timeout)
         log_event("control_state_observed", "holomotion_policy_ready")
+        if args.pre_release_hold_seconds > 0:
+            time.sleep(float(args.pre_release_hold_seconds))
+            log_event(
+                "pre_release_hold_elapsed",
+                f"seconds={args.pre_release_hold_seconds}",
+            )
+        rows, mean_abs, max_abs = wait_policy_hold_converged(
+            policy_log,
+            min_samples=max(1, int(args.pre_release_hold_samples)),
+            mean_abs_threshold=float(args.pre_release_mean_abs_threshold),
+            max_abs_threshold=float(args.pre_release_max_abs_threshold),
+            timeout_s=max(1.0, float(args.startup_timeout)),
+        )
+        log_event(
+            "pre_release_hold_converged",
+            f"rows={rows};mean_abs={mean_abs:.6f};max_abs={max_abs:.6f}",
+        )
         release_file.touch()
         log_event("release_file_touched", str(release_file))
         wait_support_released(sim_root_log, timeout_s=30.0)

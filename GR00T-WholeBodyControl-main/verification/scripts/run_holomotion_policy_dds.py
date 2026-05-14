@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 import onnx
 import onnxruntime as ort
+from omegaconf import OmegaConf
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -208,6 +209,7 @@ class HoloMotionDdsPolicy:
 
         self._load_motion()
         self._load_model()
+        self._load_model_config()
         self._open_logs()
 
     def _load_motion(self) -> None:
@@ -233,7 +235,6 @@ class HoloMotionDdsPolicy:
             self.ref_global_velocity = np.asarray(npz["ref_global_velocity"], dtype=np.float32)
             self.ref_global_angular_velocity = np.asarray(npz["ref_global_angular_velocity"], dtype=np.float32)
         self.n_frames = int(self.ref_dof_pos_hw.shape[0])
-        self.n_fut = 10
         self.root_body_idx = HOLO_BODY_NAMES.index("pelvis")
         self.keybody_indices = np.asarray([HOLO_BODY_NAMES.index(n) for n in KEYBODY_NAMES], dtype=np.int64)
 
@@ -268,6 +269,19 @@ class HoloMotionDdsPolicy:
         if self.kv_input_name is not None:
             shape = next(node.shape for node in self.session.get_inputs() if node.name == self.kv_input_name)
             self.kv_cache = np.zeros([d if isinstance(d, int) else 1 for d in shape], dtype=np.float32)
+            self.model_context_len = int(self.kv_cache.shape[3]) if self.kv_cache.ndim > 3 else 0
+        else:
+            self.model_context_len = 0
+
+    def _load_model_config(self) -> None:
+        self.model_config_path = self.onnx_path.parents[1] / "config.yaml"
+        config = OmegaConf.load(self.model_config_path)
+        self.n_fut = int(config.obs.n_fut_frames)
+        self.max_context_len = int(config.algo.config.get("num_steps_per_env", 0))
+        if self.model_context_len > 0 and self.max_context_len > 0:
+            self.effective_context_len = min(self.model_context_len, self.max_context_len)
+        else:
+            self.effective_context_len = self.model_context_len
 
     def _open_logs(self) -> None:
         self.event_f = (self.artifact_dir / "holomotion_sequence_events.csv").open("w", newline="")
@@ -279,6 +293,7 @@ class HoloMotionDdsPolicy:
             [
                 "wall_time_s",
                 "policy_frame",
+                "step_idx_input",
                 "lowstate_count",
                 "policy_ms",
                 *[f"target_q_{i}" for i in range(29)],
@@ -289,10 +304,16 @@ class HoloMotionDdsPolicy:
             "motion_npz": str(self.motion_npz),
             "motion_name": self.motion_name,
             "onnx_path": str(self.onnx_path),
+            "model_config_path": str(self.model_config_path),
             "providers": self.providers,
             "input_names": self.input_names,
             "output_names": self.output_names,
             "frames": self.n_frames,
+            "n_fut_frames": self.n_fut,
+            "model_context_len": self.model_context_len,
+            "max_context_len": self.max_context_len,
+            "effective_context_len": self.effective_context_len,
+            "policy_hz": float(self.args.policy_hz),
             "neutral2s_required": self.motion_name.startswith("dance_"),
         }
         (self.artifact_dir / "holomotion_policy_meta.json").write_text(json.dumps(meta, indent=2))
@@ -407,6 +428,21 @@ class HoloMotionDdsPolicy:
     def publish_prestart_hold(self, pub: ChannelPublisher) -> None:
         target_hw = self.ref_dof_pos_hw[0].astype(np.float32)
         pub.Write(self.make_lowcmd(target_hw))
+        msg, count = self.low_state.get()
+        if msg is not None:
+            measured_q_hw, _, _, _ = self.lowstate_arrays(msg)
+            self.policy_writer.writerow(
+                [
+                    f"{time.time():.9f}",
+                    self.frame_idx,
+                    -1,
+                    count,
+                    "0.000000",
+                    *[f"{v:.9f}" for v in target_hw],
+                    *[f"{v:.9f}" for v in measured_q_hw],
+                ]
+            )
+            self.policy_f.flush()
         self.log_event("prestart_hold_cmd_published", "frame=0")
 
     def wait_start_file(self, pub: ChannelPublisher) -> None:
@@ -430,7 +466,12 @@ class HoloMotionDdsPolicy:
         if self.kv_input_name is not None and self.kv_cache is not None:
             feed[self.kv_input_name] = self.kv_cache
         if self.step_input_name is not None:
-            feed[self.step_input_name] = np.asarray([self.step_idx], dtype=np.int64)
+            step_idx_input = self.step_idx
+            if self.effective_context_len > 0:
+                step_idx_input = self.step_idx % self.effective_context_len
+            feed[self.step_input_name] = np.asarray([step_idx_input], dtype=np.int64)
+        else:
+            step_idx_input = -1
         if self.kv_output_name is not None:
             output_names.append(self.kv_output_name)
         outputs = self.session.run(output_names, feed)
@@ -446,6 +487,7 @@ class HoloMotionDdsPolicy:
             [
                 f"{time.time():.9f}",
                 self.frame_idx,
+                step_idx_input,
                 count,
                 f"{policy_ms:.6f}",
                 *[f"{v:.9f}" for v in target_hw],

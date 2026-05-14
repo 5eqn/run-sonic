@@ -106,6 +106,56 @@ def _finite_diff(values: np.ndarray, fps: float) -> np.ndarray:
     return np.gradient(values, 1.0 / fps, axis=0, edge_order=1)
 
 
+def _resample_linear(values: np.ndarray, source_fps: float, target_fps: float) -> np.ndarray:
+    values = np.asarray(values, dtype=np.float64)
+    if len(values) <= 1 or abs(source_fps - target_fps) < 1e-9:
+        return values.copy()
+    duration_s = (len(values) - 1) / source_fps
+    new_frames = int(round(duration_s * target_fps)) + 1
+    old_t = np.arange(len(values), dtype=np.float64) / source_fps
+    new_t = np.arange(new_frames, dtype=np.float64) / target_fps
+    new_t[-1] = old_t[-1]
+    flat = values.reshape(len(values), -1)
+    out = np.empty((new_frames, flat.shape[1]), dtype=np.float64)
+    for col in range(flat.shape[1]):
+        out[:, col] = np.interp(new_t, old_t, flat[:, col])
+    return out.reshape((new_frames,) + values.shape[1:])
+
+
+def _resample_quat_xyzw(quat_xyzw: np.ndarray, source_fps: float, target_fps: float) -> np.ndarray:
+    from scipy.spatial.transform import Rotation as R, Slerp
+
+    quat_xyzw = np.asarray(quat_xyzw, dtype=np.float64)
+    if len(quat_xyzw) <= 1 or abs(source_fps - target_fps) < 1e-9:
+        return quat_xyzw.copy()
+    duration_s = (len(quat_xyzw) - 1) / source_fps
+    new_frames = int(round(duration_s * target_fps)) + 1
+    old_t = np.arange(len(quat_xyzw), dtype=np.float64) / source_fps
+    new_t = np.arange(new_frames, dtype=np.float64) / target_fps
+    new_t[-1] = old_t[-1]
+    q = quat_xyzw.copy()
+    for i in range(1, len(q)):
+        dots = np.sum(q[i - 1] * q[i], axis=-1)
+        q[i, dots < 0.0] *= -1.0
+    flat = q.reshape(len(q), -1, 4)
+    out = np.empty((new_frames, flat.shape[1], 4), dtype=np.float64)
+    for body in range(flat.shape[1]):
+        out[:, body] = Slerp(old_t, R.from_quat(flat[:, body]))(new_t).as_quat()
+    return out.reshape((new_frames,) + quat_xyzw.shape[1:])
+
+
+def _resample_motion(motion: dict[str, Any], target_fps: float) -> tuple[dict[str, Any], float]:
+    source_fps = float(motion["fps"])
+    if abs(source_fps - target_fps) < 1e-9:
+        return motion, source_fps
+    out = dict(motion)
+    out["root_pos"] = _resample_linear(np.asarray(motion["root_pos"]), source_fps, target_fps)
+    out["root_rot"] = _resample_quat_xyzw(np.asarray(motion["root_rot"]), source_fps, target_fps)
+    out["dof_pos"] = _resample_linear(np.asarray(motion["dof_pos"]), source_fps, target_fps)
+    out["fps"] = float(target_fps)
+    return out, source_fps
+
+
 def _quat_xyzw_to_wxyz(q: np.ndarray) -> np.ndarray:
     return np.asarray(q)[..., [3, 0, 1, 2]]
 
@@ -186,6 +236,7 @@ def convert_motion(
     neutral_ramp: bool,
     transition_seconds: float,
     hold_seconds: float,
+    target_fps: float = 50.0,
     allow_raw_generated_dance: bool = False,
 ) -> dict[str, Any]:
     _check_generated_dance_neutral_gate(
@@ -206,6 +257,7 @@ def convert_motion(
             joint_scales={},
         )
 
+    motion, source_fps = _resample_motion(motion, target_fps)
     arrays = _motion_to_arrays(motion)
     frames = int(arrays["ref_dof_pos"].shape[0])
     fps = float(motion["fps"])
@@ -213,6 +265,8 @@ def convert_motion(
         "motion_key": motion_key,
         "raw_motion_key": source_gmr.stem,
         "motion_fps": fps,
+        "source_motion_fps": source_fps,
+        "target_motion_fps": float(target_fps),
         "num_frames": frames,
         "wallclock_len": float((frames - 1) / fps) if frames > 1 else 0.0,
         "num_dofs": int(arrays["ref_dof_pos"].shape[1]),
@@ -221,6 +275,7 @@ def convert_motion(
         "valid_prefix_len": frames,
         "source_gmr": str(source_gmr),
         "neutral_ramp": bool(neutral_ramp),
+        "resampled_to_target_fps": abs(source_fps - fps) > 1e-9,
         "neutral_gate": {
             "generated_dance": _is_generated_dance(motion_key),
             "required_transition_seconds": 2.0 if _is_generated_dance(motion_key) else None,
@@ -239,6 +294,8 @@ def convert_motion(
         "source_frames": source_frames,
         "output_frames": frames,
         "fps": fps,
+        "source_fps": source_fps,
+        "target_fps": float(target_fps),
         "neutral_ramp": bool(neutral_ramp),
         "robot_config": str(HOLO_ROBOT_CONFIG),
         "arrays": {k: list(v.shape) for k, v in arrays.items()},
@@ -254,6 +311,12 @@ def main() -> None:
     parser.add_argument("--neutral-ramp", action="store_true")
     parser.add_argument("--transition-seconds", type=float, default=2.0)
     parser.add_argument("--hold-seconds", type=float, default=0.5)
+    parser.add_argument(
+        "--target-fps",
+        type=float,
+        default=50.0,
+        help="Resample the HoloMotion NPZ reference to this policy/control FPS",
+    )
     parser.add_argument(
         "--allow-raw-generated-dance",
         action="store_true",
@@ -271,6 +334,7 @@ def main() -> None:
         neutral_ramp=args.neutral_ramp,
         transition_seconds=args.transition_seconds,
         hold_seconds=args.hold_seconds,
+        target_fps=args.target_fps,
         allow_raw_generated_dance=args.allow_raw_generated_dance,
     )
     if args.manifest:

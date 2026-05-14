@@ -419,3 +419,19 @@ Example workflow:
   ZMQ debug port `5557` reuse; use the `_rerun` dirs as evidence.
 - The cut-clip tracker comparison item remains open until comparable
   release-proof HoloMotion RMSE runs exist on the same neutral2s cut inputs.
+- HoloMotion direct DDS cut clips must use the regenerated 50Hz NPZs
+  (`453` frames, `resampled_to_target_fps=true`); the old 30Hz/272-frame
+  HoloMotion cut NPZs made policy playback too fast and are obsolete.
+- `verification/scripts/run_holomotion_sequence.py` now has a pre-release
+  hold/convergence gate. Count a HoloMotion DDS run only if
+  `sequence_events.csv` shows `pre_release_hold_converged`,
+  `release_file_touched`, `support_release_confirmed` with `support_active=0`,
+  then `sent_key_T`/`motion_playing_observed`.
+- Use `verification/scripts/collect_holomotion_metrics.py` for direct
+  HoloMotion DDS artifacts; SONIC's `collect_metrics.py` expects stock deploy
+  CSVs and does not apply to HoloMotion DDS policy logs.
+- First valid HoloMotion cut comparison:
+  `holomotion_heart111_c01_50hz_holdgate` used CUDA, had zero falls/resets,
+  passed the hold gate with about `0.0158/0.0467 rad` mean/max pre-release
+  error, and produced `joint_rmse_mean_rad=0.1539` versus SONIC's `0.1200` for
+  `dance_heart111_c01_neutral2s`.
