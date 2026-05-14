@@ -378,6 +378,18 @@ Example workflow:
   Direct joint RMSE from `robot_dof_pos` vs `ref_dof_pos` was `0.17865 rad`
   over 1182 frames. This is fallback evidence, not release-proof bridge
   evidence, because no independent support-release ordering is involved.
+- Direct HoloMotion DDS harness scripts now exist:
+  `verification/scripts/run_holomotion_policy_dds.py` and
+  `verification/scripts/run_holomotion_sequence.py`. They run the exported
+  HoloMotion motion ONNX from `.venv_motion`, borrow Unitree DDS Python packages
+  from `.venv_sim`, publish hardware-order `rt/lowcmd` to the same
+  `run_unitree_mujoco_logged.sh` bridge used by SONIC, and log release-order
+  events. `holomotion_heart111_c01_cuda_smoke` confirmed providers
+  `['CUDAExecutionProvider', 'CPUExecutionProvider']` and valid release order
+  (`support_active=0` before `start_motion`), but it fell immediately after
+  release (`fall_warning_count=1854`, no reset, min root z about `0.091m`).
+  Do not use it as HoloMotion-vs-SONIC RMSE evidence; continue debugging the
+  direct harness action/observation conventions or use stock ROS2 deploy.
 - `verification/scripts/build_dance_cut_clips.py` generated the current six
   required 2+5+2 cut-clip inputs without slowing/scaling/smoothing:
   `dance_chicken_c01_neutral2s`, `dance_chicken_c02_neutral2s`,

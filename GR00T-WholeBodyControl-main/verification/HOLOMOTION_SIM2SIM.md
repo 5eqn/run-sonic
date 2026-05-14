@@ -118,13 +118,76 @@ teleports the simulated robot to the reference frame and starts policy playback
 inside one evaluator process, with no independent support release event to
 prove.
 
+## Direct DDS Harness
+
+Scripts:
+
+- `verification/scripts/run_holomotion_policy_dds.py`
+- `verification/scripts/run_holomotion_sequence.py`
+
+These are verification-only glue scripts for the open HoloMotion bridge task.
+They keep stock HoloMotion ROS2 deploy source untouched, run the exported
+HoloMotion motion ONNX model from `.venv_motion`, borrow the existing Unitree
+DDS Python packages from `.venv_sim` by `PYTHONPATH`, and publish hardware-order
+`rt/lowcmd` commands to the same `run_unitree_mujoco_logged.sh` simulator bridge
+used by SONIC.
+
+The sequence wrapper mirrors the SONIC release-proof evidence pattern:
+
+- wait for HoloMotion policy readiness after it observes `rt/lowstate`;
+- publish first-frame hold `LowCmd` while the root support is still active;
+- touch the simulator `release_support` file;
+- confirm `support_active=0` from `sim_root_qpos.csv`;
+- touch `start_motion`;
+- wait for HoloMotion policy playback completion.
+
+CUDA-specific setup is handled in `run_holomotion_sequence.py` by exporting the
+same `.venv_motion` CUDA library path used by `run_holomotion_mujoco_eval.sh`.
+The CUDA smoke artifact below confirms ONNX Runtime providers were
+`['CUDAExecutionProvider', 'CPUExecutionProvider']`.
+
+Smoke command:
+
+```bash
+python3 verification/scripts/run_holomotion_sequence.py \
+  holomotion_heart111_c01_cuda_smoke \
+  --motion-npz /workspace/run-sonic/motion_pipeline_out/dance_cut_clips/holomotion_npz/dance_heart111_c01_neutral2s_holomotion.npz \
+  --motion-name dance_heart111_c01_neutral2s \
+  --init-reference /workspace/run-sonic/GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/dance_heart111_c01_neutral2s \
+  --duration 20 --no-viewer \
+  --startup-timeout 120 --playback-timeout 80 \
+  --publish-every 4 --log-every 4 --cmd-log-every 4
+```
+
+Observed artifact:
+
+- `verification/artifacts/holomotion_heart111_c01_cuda_smoke/`
+- `holomotion_policy_meta.json`: providers
+  `['CUDAExecutionProvider', 'CPUExecutionProvider']`; model inputs are `obs`,
+  `past_key_values`, `step_idx`; neutral2s is required.
+- `sequence_events.csv`: policy ready, release file touched, support confirmed
+  inactive at sim time `0.805s`, then `start_motion` touched and motion
+  completed.
+- `holomotion_sequence_events.csv`: first-frame hold commands were published
+  before `start_motion`.
+- `analysis_summary.json` equivalent from `analyze_run.py`: `fall_warning_count`
+  was `1854`, `time_reset_count` was `0`, and minimum root height was about
+  `0.091m`.
+
+This is not a passing HoloMotion comparison result. It proves a CUDA-capable
+direct DDS route and release-order logging, but the robot falls immediately
+after support release. Treat the remaining work as command/observation semantics
+debugging, likely around the direct harness's action/observation frame
+conventions or HoloMotion deploy state handling, before calculating HoloMotion
+RMSE against SONIC.
+
 ## Next Work
 
 - Keep `neutral2s` in the generated dance NPZ names and manifests unless a
   later task is explicitly testing the raw beginning-fall failure mode.
-- Decide whether to install/expose ROS2 for the stock HoloMotion deploy route
-  or implement a direct ONNX-policy harness against the existing decoupled
-  MuJoCo G1 bridge.
+- Continue debugging the direct DDS harness, or install/expose ROS2 for the
+  stock HoloMotion deploy route if direct command/observation semantics remain
+  ambiguous.
 - For any result counted against `TRACKER.md`, record release ordering or
   explicitly state when a fallback path does not meet the release-proof bridge
   standard.
