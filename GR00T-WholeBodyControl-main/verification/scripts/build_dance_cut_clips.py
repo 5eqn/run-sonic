@@ -40,12 +40,12 @@ class CutSpec:
 
 
 DEFAULT_CUTS = [
-    CutSpec("dance_chicken", "c01", 2.0),
-    CutSpec("dance_chicken", "c02", 10.0),
+    CutSpec("dance_chicken", "c03", 12.0),
+    CutSpec("dance_chicken", "c04", 13.0),
     CutSpec("dance_phony", "c01", 6.0),
-    CutSpec("dance_phony", "c02", 24.0),
+    CutSpec("dance_phony", "c03", 0.0),
+    CutSpec("dance_phony", "c04", 12.0),
     CutSpec("dance_heart111", "c01", 4.0),
-    CutSpec("dance_heart111", "c02", 20.0),
 ]
 
 

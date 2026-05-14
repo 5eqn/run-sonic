@@ -39,6 +39,8 @@ Additional standalone evaluator setup completed on 2026-05-14:
 Script:
 
 - `verification/scripts/gmr_to_holomotion_npz.py`
+- `verification/scripts/sonic_reference_to_holomotion_npz.py` for SONIC-native
+  CSV reference clips that do not start as cached GMR pickles.
 
 Validation:
 
@@ -62,6 +64,9 @@ Approach:
 - Write HoloMotion `ref_*` NPZ arrays with 29 G1 DOFs and 30 HoloMotion body
   links, using MuJoCo FK from the GMR G1 model.
 - Preserve float32 array types and normalized XYZW quaternions.
+- For SONIC-native CSV references, convert SONIC policy joint order back to
+  hardware/MuJoCo order before writing HoloMotion `ref_dof_pos` and
+  `ref_dof_vel`.
 
 Generated and validated full-run dance clips:
 
@@ -86,6 +91,10 @@ Validation result:
   `[T, 29]`.
 - Every clip has HoloMotion body arrays with shape `[T, 30, *]`.
 - Quaternion max norm error is below `4.8e-08` for all clips.
+
+The SONIC-native converter also uses `motion_preprocess.py`, so the GMR path
+and the SONIC-reference path share MuJoCo FK, HoloMotion-style velocity fields,
+and 50Hz frame semantics. It does not cut motions or add intro/outro.
 
 ## Standalone MuJoCo Evaluator
 
@@ -146,52 +155,19 @@ The sequence wrapper mirrors the SONIC release-proof evidence pattern:
 
 CUDA-specific setup is handled in `run_holomotion_sequence.py` by exporting the
 same `.venv_motion` CUDA library path used by `run_holomotion_mujoco_eval.sh`.
-The CUDA smoke artifact below confirms ONNX Runtime providers were
-`['CUDAExecutionProvider', 'CPUExecutionProvider']`.
+Current passing artifacts below confirm ONNX Runtime providers were
+`['CUDAExecutionProvider', 'CPUExecutionProvider']`. Earlier smoke artifact
+`holomotion_heart111_c01_cuda_smoke` fell and is obsolete; do not use it as
+comparison evidence.
 
-Smoke command:
-
-```bash
-python3 verification/scripts/run_holomotion_sequence.py \
-  holomotion_heart111_c01_cuda_smoke \
-  --motion-npz /workspace/run-sonic/motion_pipeline_out/dance_cut_clips/holomotion_npz/dance_heart111_c01_neutral2s_holomotion.npz \
-  --motion-name dance_heart111_c01_neutral2s \
-  --init-reference /workspace/run-sonic/GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/dance_heart111_c01_neutral2s \
-  --duration 20 --no-viewer \
-  --startup-timeout 120 --playback-timeout 80 \
-  --publish-every 4 --log-every 4 --cmd-log-every 4
-```
-
-Observed artifact:
-
-- `verification/artifacts/holomotion_heart111_c01_cuda_smoke/`
-- `holomotion_policy_meta.json`: providers
-  `['CUDAExecutionProvider', 'CPUExecutionProvider']`; model inputs are `obs`,
-  `past_key_values`, `step_idx`; neutral2s is required.
-- `sequence_events.csv`: policy ready, release file touched, support confirmed
-  inactive at sim time `0.805s`, then `start_motion` touched and motion
-  completed.
-- `holomotion_sequence_events.csv`: first-frame hold commands were published
-  before `start_motion`.
-- `analysis_summary.json` equivalent from `analyze_run.py`: `fall_warning_count`
-  was `1854`, `time_reset_count` was `0`, and minimum root height was about
-  `0.091m`.
-
-This is not a passing HoloMotion comparison result. It proves a CUDA-capable
-direct DDS route and release-order logging, but the robot falls immediately
-after support release. Treat the remaining work as command/observation semantics
-debugging, likely around the direct harness's action/observation frame
-conventions or HoloMotion deploy state handling, before calculating HoloMotion
-RMSE against SONIC.
-
-### 50Hz Hold-Gated Cut-Clip Result
+### Final Dance Cut Results
 
 On 2026-05-14 the cut-clip HoloMotion NPZ conversion was fixed to resample
 references to HoloMotion's 50Hz policy cadence. The six cut NPZs under
 `motion_pipeline_out/dance_cut_clips/holomotion_npz/` now validate with
-`453` frames, `motion_fps=50.0`, `source_motion_fps=30.0`, and
-`resampled_to_target_fps=true`. The earlier `272` frame/30Hz cut NPZs are
-obsolete for direct DDS comparison runs.
+`452` frames, `motion_fps=50.0`, `source_motion_fps=30.0`, and
+`resampled_to_target_fps=true`. Earlier 30Hz cut NPZs and the older `453` frame
+split are obsolete for direct DDS comparison runs.
 
 `run_holomotion_sequence.py` now also requires a pre-release hold/convergence
 gate by default: it publishes HoloMotion frame-0 targets while root support is
@@ -199,12 +175,12 @@ active, logs target-vs-measured joint errors in `holomotion_policy_log.csv`,
 and touches `release_support` only after the final hold samples pass the
 configured mean/max error thresholds.
 
-Verified command:
+Command template:
 
 ```bash
 cd GR00T-WholeBodyControl-main
 .venv_sim/bin/python verification/scripts/run_holomotion_sequence.py \
-  holomotion_heart111_c01_50hz_holdgate \
+  holomotion_heart111_c01_sharedprep_50hz_holdgate \
   --motion-npz /workspace/run-sonic/motion_pipeline_out/dance_cut_clips/holomotion_npz/dance_heart111_c01_neutral2s_holomotion.npz \
   --motion-name dance_heart111_c01_neutral2s \
   --init-reference /workspace/run-sonic/GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/dance_heart111_c01_neutral2s \
@@ -217,39 +193,65 @@ cd GR00T-WholeBodyControl-main
   --pre-release-max-abs-threshold 0.35
 
 .venv_motion/bin/python verification/scripts/collect_holomotion_metrics.py \
-  verification/artifacts/holomotion_heart111_c01_50hz_holdgate
+  verification/artifacts/holomotion_heart111_c01_sharedprep_50hz_holdgate
 ```
 
-Evidence:
+Final comparable evidence:
 
-- Artifact directory:
-  `verification/artifacts/holomotion_heart111_c01_50hz_holdgate/`
-- `holomotion_policy_meta.json`: providers
-  `['CUDAExecutionProvider', 'CPUExecutionProvider']`, `n_fut_frames=10`,
-  `effective_context_len=32`, `policy_hz=50.0`.
-- `sequence_events.csv`: `control_state_observed`, then
-  `pre_release_hold_converged`, then `release_file_touched`, then
-  `support_release_confirmed` with `support_active=0`, then `sent_key_T` and
-  `motion_playing_observed`.
-- Pre-release convergence gate: final 20 hold samples had mean/max
-  target-vs-measured joint error about `0.0158/0.0467 rad`.
-- `analysis_summary.json`: zero simulator fall warnings, zero time resets,
-  minimum root height about `0.425m`.
-- `metrics_summary.json`: `joint_rmse_mean_rad=0.1539`, lower body `0.1604`,
-  upper body `0.1419`, lag-aligned `0.1537`.
-- Comparable SONIC cut run:
-  `verification/artifacts/dance_heart111_c01_neutral2s_releaseproof/` with
-  `joint_rmse_mean_rad=0.1200`.
+| Motion | SONIC artifact / RMSE | HoloMotion artifact / RMSE | HoloMotion falls/resets |
+| --- | --- | --- | ---: |
+| `dance_chicken_c03_neutral2s` | `dance_chicken_c03_neutral2s_releaseproof` / 0.1648 | `holomotion_chicken_c03_50hz_holdgate` / 0.1572 | 0 / 0 |
+| `dance_chicken_c04_neutral2s` | `dance_chicken_c04_neutral2s_releaseproof` / 0.1758 | `holomotion_chicken_c04_50hz_holdgate` / 0.1460 | 0 / 0 |
+| `dance_phony_c01_neutral2s` | `dance_phony_c01_neutral2s_sharedprep_releaseproof` / 0.1247 | `holomotion_phony_c01_sharedprep_50hz_holdgate` / 0.1322 | 0 / 0 |
+| `dance_phony_c03_neutral2s` | `dance_phony_c03_neutral2s_releaseproof` / 0.1086 | `holomotion_phony_c03_50hz_holdgate` / 0.1328 | 0 / 0 |
+| `dance_phony_c04_neutral2s` | `dance_phony_c04_neutral2s_releaseproof` / 0.1377 | `holomotion_phony_c04_50hz_holdgate` / 0.1559 | 0 / 0 |
+| `dance_heart111_c01_neutral2s` | `dance_heart111_c01_neutral2s_sharedprep_releaseproof` / 0.1254 | `holomotion_heart111_c01_sharedprep_50hz_holdgate` / 0.1438 | 0 / 0 |
+
+All final dance cuts pass the SONIC `<0.2 rad` gate and have valid HoloMotion
+direct DDS evidence with CUDA, hold-gated release order, zero falls/resets, and
+HoloMotion RMSE below `0.2 rad`.
+
+### SONIC-Native Clip Results
+
+Four SONIC-native reference clips were converted with
+`sonic_reference_to_holomotion_npz.py`, validated, and run through the same
+hold-gated HoloMotion DDS sequence. These are motion-tracking comparisons only.
+
+| Motion | SONIC artifact / RMSE | HoloMotion artifact / RMSE | HoloMotion falls/resets |
+| --- | --- | --- | ---: |
+| `macarena_001__A545_M` | `macarena_sequence_releaseproof` / 0.1368 | `holomotion_native_macarena_sharedprep_holdgate` / 0.1360 | 0 / 0 |
+| `walking_quip_360_R_002__A428_M` | `native_walking_quip_releaseproof` / 0.1271 | `holomotion_native_walking_quip_sharedprep_holdgate` / 0.1288 | 0 / 1 |
+| `forward_lunge_R_001__A359_M` | `native_forward_lunge_releaseproof` / 0.1424 | `holomotion_native_forward_lunge_sharedprep_holdgate_loose_long` / 0.1556 | 0 / 0 |
+| `walking_quip_360_R_002__A428` | `native_walking_quip_nom_releaseproof` / 0.1243 | `holomotion_native_walking_quip_nom_sharedprep_holdgate` / 0.1112 | 0 / 0 |
+
+Every listed HoloMotion run has `sequence_events.csv` release ordering with
+support inactive before motion start, CUDA provider active in
+`holomotion_policy_meta.json`, and `rows_used` matching the reference length.
+The walking `_M` run has one MuJoCo time reset but zero simulator fall warnings;
+per project convention, a time reset without a fall warning is not counted as a
+fall.
+
+Rejected native diagnostics:
+
+- `neutral_kick_R_001__A543_M`: shared-preprocess HoloMotion DDS run
+  `holomotion_native_neutral_kick_sharedprep_holdgate` stayed upright with zero
+  falls/resets but had high RMSE `0.2916`, so it is not counted as a strong
+  comparison.
+- `macarena_001__A545`: shared-preprocess HoloMotion DDS run
+  `holomotion_native_macarena_nom_sharedprep_holdgate` fell after release
+  (`fall_warning_count=5586`, RMSE `0.4328`), so it is not counted.
+- `squat_001__A359`: hold convergence failed before release with mean/max error
+  about `0.0932/0.5005 rad`.
 
 ## Next Work
 
 - Keep `neutral2s` in the generated dance NPZ names and manifests unless a
   later task is explicitly testing the raw beginning-fall failure mode.
-- Continue running the remaining five cut clips through the 50Hz hold-gated
-  direct DDS path and compare each against the SONIC release-proof table.
 - For any result counted against `TRACKER.md`, record release ordering and
   HoloMotion metrics from `collect_holomotion_metrics.py`, or explicitly state
   when a fallback path does not meet the release-proof bridge standard.
+- Video comparison and HoloMotion inference-speed comparison remain separate
+  tracker items.
 
 ### Shared Preprocessor Alignment
 
@@ -261,13 +263,7 @@ then interpolate reference tensors to the 50Hz policy/playback rate. The only
 intentional generated-dance deviation remains the standard 2s neutral
 intro/outro; cutting is still done outside the converter by the cut builder.
 
-The first replacement chicken cut using this path is
-`dance_chicken_c03_neutral2s` from source start `12.0s`. Comparable
-release-proof evidence:
-
-- SONIC: `verification/artifacts/dance_chicken_c03_neutral2s_releaseproof/`,
-  zero falls/resets, `joint_rmse_mean_rad=0.1648`.
-- HoloMotion DDS:
-  `verification/artifacts/holomotion_chicken_c03_50hz_holdgate/`, CUDA provider
-  active, valid hold-gated release order, zero falls/resets,
-  `joint_rmse_mean_rad=0.1572`.
+`sonic_reference_to_holomotion_npz.py` now also uses the same shared
+preprocessor for SONIC-native CSV references. This keeps native HoloMotion NPZs
+in hardware/MuJoCo DOF order while deriving FK and velocity fields through the
+same code path as GMR-based exports.

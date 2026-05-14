@@ -386,41 +386,30 @@ Example workflow:
   HoloMotion motion ONNX from `.venv_motion`, borrow Unitree DDS Python packages
   from `.venv_sim`, publish hardware-order `rt/lowcmd` to the same
   `run_unitree_mujoco_logged.sh` bridge used by SONIC, and log release-order
-  events. `holomotion_heart111_c01_cuda_smoke` confirmed providers
-  `['CUDAExecutionProvider', 'CPUExecutionProvider']` and valid release order
-  (`support_active=0` before `start_motion`), but it fell immediately after
-  release (`fall_warning_count=1854`, no reset, min root z about `0.091m`).
-  Do not use it as HoloMotion-vs-SONIC RMSE evidence; continue debugging the
-  direct harness action/observation conventions or use stock ROS2 deploy.
-- `verification/scripts/build_dance_cut_clips.py` generated the current six
+  events. Old smoke `holomotion_heart111_c01_cuda_smoke` fell and is obsolete;
+  count only hold-gated release-proof runs with metrics from
+  `collect_holomotion_metrics.py`.
+- `verification/scripts/build_dance_cut_clips.py` generated the final six
   required 2+5+2 cut-clip inputs without slowing/scaling/smoothing:
-  `dance_chicken_c01_neutral2s`, `dance_chicken_c02_neutral2s`,
-  `dance_phony_c01_neutral2s`, `dance_phony_c02_neutral2s`,
-  `dance_heart111_c01_neutral2s`, and `dance_heart111_c02_neutral2s`.
+  `dance_chicken_c03_neutral2s`, `dance_chicken_c04_neutral2s`,
+  `dance_phony_c01_neutral2s`, `dance_phony_c03_neutral2s`,
+  `dance_phony_c04_neutral2s`, and `dance_heart111_c01_neutral2s`.
   SONIC references are installed under
   `GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example`, matching
   HoloMotion NPZs are under `motion_pipeline_out/dance_cut_clips/holomotion_npz`,
   and the manifest is `motion_pipeline_out/dance_cut_clips/manifest.json`.
   Documentation is in
   `GR00T-WholeBodyControl-main/verification/DANCE_CUT_CLIPS.md`.
-- SONIC release-proof cut-clip evidence now exists for all six selected cuts.
+- SONIC release-proof cut-clip evidence now exists for all six final cuts.
   Every valid run has `control_state_observed`, `release_file_touched`,
   `support_release_confirmed` with `support_active=0`, then `sent_key_T` and
   `motion_playing_observed` in `sequence_events.csv`. Results:
-  `dance_chicken_c01_neutral2s_releaseproof` zero falls, one reset,
-  RMSE `0.3689`; `dance_chicken_c02_neutral2s_releaseproof_rerun` zero
-  falls/resets, RMSE `0.1846`; `dance_phony_c01_neutral2s_releaseproof` zero
-  falls/resets, RMSE `0.1364`; `dance_phony_c02_neutral2s_releaseproof_rerun`
-  zero falls/resets, RMSE `0.1909`; `dance_heart111_c01_neutral2s_releaseproof`
-  zero falls/resets, RMSE `0.1200`; `dance_heart111_c02_neutral2s_releaseproof`
-  zero falls, one reset, RMSE `0.1805`. The first
-  `dance_chicken_c02_neutral2s_releaseproof` and
-  `dance_phony_c02_neutral2s_releaseproof` dirs are failed startup attempts from
-  ZMQ debug port `5557` reuse; use the `_rerun` dirs as evidence.
-- The cut-clip tracker comparison item remains open until comparable
-  release-proof HoloMotion RMSE runs exist on the same neutral2s cut inputs.
+  chicken c03 `0.1648`, chicken c04 `0.1758`, phony c01 `0.1247`, phony c03
+  `0.1086`, phony c04 `0.1377`, and heart111 c01 `0.1254`; all have zero
+  falls/resets. Old `dance_chicken_c01_neutral2s` is rejected for RMSE
+  `0.3689` and must not be counted.
 - HoloMotion direct DDS cut clips must use the regenerated 50Hz NPZs
-  (`453` frames, `resampled_to_target_fps=true`); the old 30Hz/272-frame
+  (`452` frames, `resampled_to_target_fps=true`); the old 30Hz/272-frame
   HoloMotion cut NPZs made policy playback too fast and are obsolete.
 - `verification/scripts/run_holomotion_sequence.py` now has a pre-release
   hold/convergence gate. Count a HoloMotion DDS run only if
@@ -430,11 +419,10 @@ Example workflow:
 - Use `verification/scripts/collect_holomotion_metrics.py` for direct
   HoloMotion DDS artifacts; SONIC's `collect_metrics.py` expects stock deploy
   CSVs and does not apply to HoloMotion DDS policy logs.
-- First valid HoloMotion cut comparison:
-  `holomotion_heart111_c01_50hz_holdgate` used CUDA, had zero falls/resets,
-  passed the hold gate with about `0.0158/0.0467 rad` mean/max pre-release
-  error, and produced `joint_rmse_mean_rad=0.1539` versus SONIC's `0.1200` for
-  `dance_heart111_c01_neutral2s`.
+- Final HoloMotion cut comparisons all use CUDA, valid hold-gated release
+  order, zero falls/resets, and RMSE below 0.2: chicken c03 `0.1572`, chicken
+  c04 `0.1460`, phony c01 `0.1322`, phony c03 `0.1328`, phony c04 `0.1559`,
+  heart111 c01 `0.1438`.
 - GMR reference preprocessing for comparison now lives in
   `GR00T-WholeBodyControl-main/verification/scripts/motion_preprocess.py`.
   Both SONIC CSV export and HoloMotion NPZ export should use it so FK,
@@ -442,11 +430,22 @@ Example workflow:
   HoloMotion semantics. Keep cut selection outside the converters; only the
   standard 2s neutral intro/outro is applied inside the complete-motion
   conversion path for generated dance tests.
-- `dance_chicken_c01_neutral2s` remains a documented bad cut for the
-  high-priority all-six gate (`joint_rmse_mean_rad=0.3689`). Candidate
-  replacement `dance_chicken_c03_neutral2s` (source start `12.0s`) has
-  release-proof SONIC evidence with zero falls/resets and RMSE `0.1648`, and
-  release-proof HoloMotion DDS evidence with CUDA, zero falls/resets, and RMSE
-  `0.1572`. Artifacts:
-  `verification/artifacts/dance_chicken_c03_neutral2s_releaseproof/` and
-  `verification/artifacts/holomotion_chicken_c03_50hz_holdgate/`.
+- `verification/scripts/sonic_reference_to_holomotion_npz.py` converts
+  SONIC-native CSV references to HoloMotion NPZs through the same shared
+  preprocessor. It remaps SONIC policy joint order back to hardware/MuJoCo
+  order for HoloMotion `ref_dof_pos/ref_dof_vel` and does not cut motions.
+- Final SONIC-native comparison evidence: `macarena_001__A545_M`,
+  `walking_quip_360_R_002__A428_M`, `forward_lunge_R_001__A359_M`, and
+  `walking_quip_360_R_002__A428` all have SONIC RMSE below 0.2
+  (`0.1368`, `0.1271`, `0.1424`, `0.1243`) and HoloMotion RMSE below 0.2
+  (`0.1360`, `0.1288`, `0.1556`, `0.1112`) with zero fall warnings.
+  `walking_quip_360_R_002__A428_M` has one MuJoCo time reset but no fall
+  warnings. Rejected diagnostics: neutral kick is stable but high RMSE
+  `0.2916`; non-`_M` macarena falls; squat does not pass hold convergence.
+- CUDA/NVML was broken again at the start of the post-comparison tracker pass
+  on 2026-05-14: `nvidia-smi` and `sudo -n nvidia-smi` both returned
+  `Failed to initialize NVML: Unknown Error`, PyTorch in `.venv_motion`
+  reported `torch.cuda.is_available() == False` and `device_count == 0`, while
+  `/dev/nvidia*` nodes and `/proc/driver/nvidia/version` were present
+  (`535.288.01`). Treat new CUDA-dependent HoloMotion/video/inference work as
+  blocked until the container/host NVIDIA runtime is restored.

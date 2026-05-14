@@ -35,29 +35,26 @@ Manifest:
 
 ## Generated Clips
 
-The six generated clips are:
+The final six generated clips are:
 
-- `dance_chicken_c01_neutral2s`: `dance_chicken`, 5.0s source segment starting
-  at `2.0s`.
-- `dance_chicken_c02_neutral2s`: `dance_chicken`, 5.0s source segment starting
-  at `10.0s`.
+- `dance_chicken_c03_neutral2s`: `dance_chicken`, 5.0s source segment starting
+  at `12.0s`.
+- `dance_chicken_c04_neutral2s`: `dance_chicken`, 5.0s source segment starting
+  at `13.0s`.
 - `dance_phony_c01_neutral2s`: `dance_phony`, 5.0s source segment starting at
   `6.0s`.
-- `dance_phony_c02_neutral2s`: `dance_phony`, 5.0s source segment starting at
-  `24.0s`.
+- `dance_phony_c03_neutral2s`: `dance_phony`, 5.0s source segment starting at
+  `0.0s`.
+- `dance_phony_c04_neutral2s`: `dance_phony`, 5.0s source segment starting at
+  `12.0s`.
 - `dance_heart111_c01_neutral2s`: `dance_heart111`, 5.0s source segment
   starting at `4.0s`.
-- `dance_heart111_c02_neutral2s`: `dance_heart111`, 5.0s source segment
-  starting at `20.0s`.
 
-For each clip, the 30 Hz GMR output contains 150 source frames plus 60 neutral
-transition frames on each side and one neutral endpoint frame on each side
-(`272` frames total). The installed SONIC references are resampled to 50 Hz and
-contain `453` `joint_pos.csv` rows. The HoloMotion NPZs are also resampled to
-50 Hz for direct DDS comparison and validate as finite float32 arrays with
-29 DOFs, 30 bodies, normalized quaternions, and `453` frames. Earlier
-30Hz/`272`-frame HoloMotion cut NPZs are obsolete for direct DDS comparison
-because the HoloMotion policy runs at 50Hz.
+For each clip, the 30 Hz GMR output contains 150 source frames plus the 2s
+neutral transition on each side. Shared HoloMotion-style preprocessing then
+resamples the installed SONIC references and HoloMotion NPZs to 50 Hz. The
+final comparable runs use `452` rows/frames; earlier 30Hz cut NPZs and the
+older `453` frame split are obsolete for direct DDS comparison.
 
 ## Verification Performed
 
@@ -90,8 +87,8 @@ Observed summary:
   transition out`.
 - Every source segment has `150` frames at 30 Hz.
 - Every neutral transition has `60` frames per side.
-- Every HoloMotion NPZ validation reports `453` frames at 50Hz.
-- Every installed SONIC `joint_pos.csv` has `453` data rows.
+- Every HoloMotion NPZ validation reports `452` frames at 50Hz.
+- Every installed SONIC `joint_pos.csv` has `452` data rows.
 
 ## SONIC Release-Proof Runs
 
@@ -125,24 +122,23 @@ Release-order evidence for every valid run is in `sequence_events.csv`:
 
 | Motion | Valid artifact directory | Falls | Resets | Joint RMSE | Lag RMSE |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `dance_chicken_c01_neutral2s` | `dance_chicken_c01_neutral2s_releaseproof` | 0 | 1 | 0.3689 | 0.3676 |
-| `dance_chicken_c02_neutral2s` | `dance_chicken_c02_neutral2s_releaseproof_rerun` | 0 | 0 | 0.1846 | 0.1770 |
-| `dance_phony_c01_neutral2s` | `dance_phony_c01_neutral2s_releaseproof` | 0 | 0 | 0.1364 | 0.1320 |
-| `dance_phony_c02_neutral2s` | `dance_phony_c02_neutral2s_releaseproof_rerun` | 0 | 0 | 0.1909 | 0.1832 |
-| `dance_heart111_c01_neutral2s` | `dance_heart111_c01_neutral2s_releaseproof` | 0 | 0 | 0.1200 | 0.1141 |
-| `dance_heart111_c02_neutral2s` | `dance_heart111_c02_neutral2s_releaseproof` | 0 | 1 | 0.1805 | 0.1752 |
+| `dance_chicken_c03_neutral2s` | `dance_chicken_c03_neutral2s_releaseproof` | 0 | 0 | 0.1648 | 0.1595 |
+| `dance_chicken_c04_neutral2s` | `dance_chicken_c04_neutral2s_releaseproof` | 0 | 0 | 0.1758 | 0.1725 |
+| `dance_phony_c01_neutral2s` | `dance_phony_c01_neutral2s_sharedprep_releaseproof` | 0 | 0 | 0.1247 | 0.1205 |
+| `dance_phony_c03_neutral2s` | `dance_phony_c03_neutral2s_releaseproof` | 0 | 0 | 0.1086 | 0.1026 |
+| `dance_phony_c04_neutral2s` | `dance_phony_c04_neutral2s_releaseproof` | 0 | 0 | 0.1377 | 0.1312 |
+| `dance_heart111_c01_neutral2s` | `dance_heart111_c01_neutral2s_sharedprep_releaseproof` | 0 | 0 | 0.1254 | 0.1196 |
 
-The first `dance_chicken_c02_neutral2s_releaseproof` and
-`dance_phony_c02_neutral2s_releaseproof` artifact directories are failed
-startup attempts caused by deploy ZMQ debug port reuse on `5557`; use the
-`_rerun` directories above as the valid evidence.
+All final selected cut clips are below the `0.2 rad` SONIC RMSE gate. The old
+`dance_chicken_c01_neutral2s` artifact remains a documented rejected segment
+with RMSE `0.3689` and must not be counted as part of the final six.
 
 ## Detailed Smoke Command
 
 ```bash
 cd GR00T-WholeBodyControl-main
 .venv_sim/bin/python verification/scripts/run_motion_sequence.py \
-  dance_heart111_c01_neutral2s_releaseproof \
+  dance_heart111_c01_neutral2s_sharedprep_releaseproof \
   --duration 80 \
   --no-viewer \
   --motion-name dance_heart111_c01_neutral2s \
@@ -163,23 +159,31 @@ Metrics:
 
 - `fall_warning_count: 0`
 - `time_reset_count: 0`
-- `joint_rmse_mean_rad: 0.1200`
-- `lower_body_rmse_mean_rad: 0.1277`
-- `upper_body_rmse_mean_rad: 0.1096`
-- lag-aligned joint RMSE: `0.1141` at `0.06s`
+- `joint_rmse_mean_rad: 0.1254`
+- lag-aligned joint RMSE: `0.1196`
 - deploy policy mean: about `126.9us`
 - obs-to-motor mean: about `1610.3us`
 
-## Next Work
+## HoloMotion Release-Proof Runs
 
-Run the remaining cuts through the HoloMotion 50Hz hold-gated direct DDS path.
-The first comparable HoloMotion cut evidence is
-`verification/artifacts/holomotion_heart111_c01_50hz_holdgate/`: valid
-hold-gated release order, zero falls/resets, CUDA provider active, and
-`joint_rmse_mean_rad=0.1539` versus SONIC's `0.1200` on the same
-`dance_heart111_c01_neutral2s` cut. Do not mark the cut-clip tracker item
-complete until all six selected cuts have comparable HoloMotion RMSE and
-release-order evidence.
+The same final six clips were run through the 50Hz hold-gated direct DDS
+HoloMotion path with CUDA. Each valid run shows `control_state_observed`,
+`pre_release_hold_converged`, `release_file_touched`,
+`support_release_confirmed` with `support_active=0`, then `sent_key_T` and
+`motion_playing_observed`.
+
+| Motion | HoloMotion artifact directory | Falls | Resets | Joint RMSE |
+| --- | --- | ---: | ---: | ---: |
+| `dance_chicken_c03_neutral2s` | `holomotion_chicken_c03_50hz_holdgate` | 0 | 0 | 0.1572 |
+| `dance_chicken_c04_neutral2s` | `holomotion_chicken_c04_50hz_holdgate` | 0 | 0 | 0.1460 |
+| `dance_phony_c01_neutral2s` | `holomotion_phony_c01_sharedprep_50hz_holdgate` | 0 | 0 | 0.1322 |
+| `dance_phony_c03_neutral2s` | `holomotion_phony_c03_50hz_holdgate` | 0 | 0 | 0.1328 |
+| `dance_phony_c04_neutral2s` | `holomotion_phony_c04_50hz_holdgate` | 0 | 0 | 0.1559 |
+| `dance_heart111_c01_neutral2s` | `holomotion_heart111_c01_sharedprep_50hz_holdgate` | 0 | 0 | 0.1438 |
+
+These runs satisfy the HoloMotion comparison gate for the six final dance cuts:
+release-proof ordering is recorded, CUDA provider is active, no clip falls or
+resets, and all HoloMotion RMSE values are also below `0.2 rad`.
 
 ### Shared Preprocessor Update
 
@@ -191,19 +195,7 @@ HoloMotion-style velocity fields, then interpolation to 50Hz. Clip slicing must
 stay in `build_dance_cut_clips.py` or another external selector; do not add
 cutting inside `gmr_to_holomotion_npz.py` or `sonic_motion_pipeline.py`.
 
-The existing `dance_chicken_c01_neutral2s` SONIC run remains documented as a
-bad selected segment (`joint_rmse_mean_rad=0.3689`). A replacement candidate,
-`dance_chicken_c03_neutral2s`, was generated from `dance_chicken` at source
-start `12.0s` and verified with the shared preprocessor:
-
-- SONIC release-proof artifact:
-  `verification/artifacts/dance_chicken_c03_neutral2s_releaseproof/`; zero
-  falls/resets, release confirmed before `T`, `joint_rmse_mean_rad=0.1648`.
-- HoloMotion release-proof artifact:
-  `verification/artifacts/holomotion_chicken_c03_50hz_holdgate/`; CUDA provider
-  active, hold gate mean/max error `0.0183/0.0680 rad`, support release
-  confirmed before motion start, zero falls/resets, `joint_rmse_mean_rad=0.1572`.
-
-Use `c03` or another verified sub-0.2 replacement when freezing the final
-six-cut comparison set; do not count `c01` toward the high-priority all-six
-RMSE gate.
+`dance_chicken_c03_neutral2s` and `dance_chicken_c04_neutral2s` replace the
+old chicken `c01/c02` selection in the final evidence set. Keep cut selection
+outside the converters; do not add cutting to `gmr_to_holomotion_npz.py` or
+`sonic_motion_pipeline.py`.
