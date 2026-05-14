@@ -293,3 +293,9 @@ Example workflow:
   changes. `dance_phony_neutral2s_releaseproof` proved release ordering but
   still failed (`fall_warning_count=1664`, `joint_rmse_mean_rad=0.4740`), so
   neutral entry/exit alone is not sufficient.
+- Slowing/scaling diagnostics are not the preferred final fix because they make
+  the task easier: `dance_phony_slow06_lshoulder50_releaseproof` reached zero
+  falls/resets and `joint_rmse_mean_rad=0.1936`, but it used 0.6x playback and
+  scaled two left shoulder channels to 0.5 amplitude. Treat this as evidence
+  that failures are concentrated in extreme generated shoulder targets, not as
+  a clean motion-quality solution.

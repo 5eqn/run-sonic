@@ -84,10 +84,28 @@ def _grounded_root_pos(xy: np.ndarray, quat_xyzw: np.ndarray, dof_pos: np.ndarra
     return np.asarray([xy[0], xy[1], root_z], dtype=np.float64)
 
 
+def _parse_joint_scales(values: list[str]) -> dict[int, float]:
+    scales: dict[int, float] = {}
+    for value in values:
+        if ":" not in value:
+            raise ValueError(f"Joint scale must be INDEX:SCALE, got {value!r}")
+        index_text, scale_text = value.split(":", 1)
+        index = int(index_text)
+        scale = float(scale_text)
+        if not 0 <= index < 29:
+            raise ValueError(f"Joint index out of range: {index}")
+        if scale < 0.0:
+            raise ValueError(f"Joint scale must be non-negative: {scale}")
+        scales[index] = scale
+    return scales
+
+
 def neutral_ramp_variant(
     motion: dict[str, Any],
     transition_seconds: float,
     hold_seconds: float,
+    speed_scale: float,
+    joint_scales: dict[int, float],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     fps = float(motion["fps"])
     root_pos = np.asarray(motion["root_pos"], dtype=np.float64)
@@ -126,13 +144,19 @@ def neutral_ramp_variant(
     out = dict(motion)
     out["root_pos"] = np.concatenate([*prefix_pos, root_pos, *suffix_pos], axis=0).astype(np.float32)
     out["root_rot"] = np.concatenate([*prefix_rot, root_rot, *suffix_rot], axis=0).astype(np.float32)
-    out["dof_pos"] = np.concatenate([*prefix_dof, dof_pos, *suffix_dof], axis=0).astype(np.float32)
+    out_dof = np.concatenate([*prefix_dof, dof_pos, *suffix_dof], axis=0)
+    for index, scale in joint_scales.items():
+        out_dof[:, index] = neutral_dof[index] + scale * (out_dof[:, index] - neutral_dof[index])
+    out["dof_pos"] = out_dof.astype(np.float32)
+    out["fps"] = fps * speed_scale
 
     summary = {
         "variant": "neutral_ramp",
         "source_frames": int(len(dof_pos)),
         "output_frames": int(len(out["dof_pos"])),
-        "fps": fps,
+        "source_fps": fps,
+        "output_fps": float(out["fps"]),
+        "speed_scale": speed_scale,
         "transition_seconds": transition_seconds,
         "transition_frames_each_side": transition_frames,
         "hold_seconds": hold_seconds,
@@ -140,6 +164,7 @@ def neutral_ramp_variant(
         "start_neutral_root_pos": start_neutral_pos.tolist(),
         "end_neutral_root_pos": end_neutral_pos.tolist(),
         "neutral_dof": neutral_dof.tolist(),
+        "joint_scales": {str(k): float(v) for k, v in sorted(joint_scales.items())},
     }
     return out, summary
 
@@ -152,9 +177,24 @@ def main() -> None:
     parser.add_argument("--variant", choices=["neutral-ramp"], default="neutral-ramp")
     parser.add_argument("--transition-seconds", type=float, default=2.0)
     parser.add_argument("--hold-seconds", type=float, default=0.5)
+    parser.add_argument(
+        "--speed-scale",
+        type=float,
+        default=1.0,
+        help="Scale output GMR fps; values below 1.0 make playback slower",
+    )
+    parser.add_argument(
+        "--joint-scale",
+        action="append",
+        default=[],
+        metavar="INDEX:SCALE",
+        help="Scale one MuJoCo-order joint around the deploy default angle",
+    )
     parser.add_argument("--install", action="store_true")
     parser.add_argument("--render", action="store_true")
     args = parser.parse_args()
+    if args.speed_scale <= 0.0:
+        raise SystemExit("--speed-scale must be positive")
 
     args.source_gmr = args.source_gmr.resolve()
     args.output_dir = args.output_dir.resolve()
@@ -165,6 +205,8 @@ def main() -> None:
         motion,
         transition_seconds=args.transition_seconds,
         hold_seconds=args.hold_seconds,
+        speed_scale=args.speed_scale,
+        joint_scales=_parse_joint_scales(args.joint_scale),
     )
 
     gmr_out = args.output_dir / "04_gmr_robot" / f"{args.motion_name}_smpl.pkl"

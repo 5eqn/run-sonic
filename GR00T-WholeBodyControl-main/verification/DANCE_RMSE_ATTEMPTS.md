@@ -50,3 +50,36 @@ Conclusion:
 
 The neutral lead-in reduced fall warnings relative to the baseline, but it did
 not solve `dance_phony` and remains far above the `<0.2` RMSE / zero-fall gate.
+
+## Diagnostic: Slowing and Targeted Shoulder Scaling
+
+Script: `verification/scripts/make_motion_variant.py`
+
+These experiments are useful diagnostics but should not be treated as the main
+solution because slowing playback and scaling target amplitudes make the task
+easier than the source motion.
+
+Results:
+
+- `dance_phony_neutral2s_slow06_releaseproof`: zero fall warnings,
+  `time_reset_count=1`, `joint_rmse_mean_rad=0.2283`.
+- `dance_phony_neutral2s_slow05_releaseproof`: zero fall warnings/resets,
+  `joint_rmse_mean_rad=0.2210`.
+- `dance_phony_slow06_lshoulder60_releaseproof`: zero fall warnings/resets,
+  `joint_rmse_mean_rad=0.2027`, lag-aligned `0.1978`.
+- `dance_phony_slow06_lshoulder50_releaseproof`: zero fall warnings/resets,
+  `joint_rmse_mean_rad=0.1936`, lag-aligned `0.1887`.
+
+Generated review videos:
+
+- `motion_pipeline_out/attempt_neutral2s_slow06/renders/dance_phony_neutral2s_slow06_g1.mp4`
+- `motion_pipeline_out/attempt_neutral2s_slow05/renders/dance_phony_neutral2s_slow05_g1.mp4`
+- `motion_pipeline_out/attempt_slow06_lshoulder60/renders/dance_phony_slow06_lshoulder60_g1.mp4`
+- `motion_pipeline_out/attempt_slow06_lshoulder50/renders/dance_phony_slow06_lshoulder50_g1.mp4`
+
+Conclusion:
+
+The policy can track a slowed and softened `dance_phony` with zero falls, and
+the remaining baseline failure is concentrated in extreme generated shoulder
+targets. The next non-cheating direction is smoothing or motion-quality repair
+that preserves already-good clips.
