@@ -378,3 +378,16 @@ Example workflow:
   Direct joint RMSE from `robot_dof_pos` vs `ref_dof_pos` was `0.17865 rad`
   over 1182 frames. This is fallback evidence, not release-proof bridge
   evidence, because no independent support-release ordering is involved.
+- `verification/scripts/build_dance_cut_clips.py` generated the current six
+  required 2+5+2 cut-clip inputs without slowing/scaling/smoothing:
+  `dance_chicken_c01_neutral2s`, `dance_chicken_c02_neutral2s`,
+  `dance_phony_c01_neutral2s`, `dance_phony_c02_neutral2s`,
+  `dance_heart111_c01_neutral2s`, and `dance_heart111_c02_neutral2s`.
+  SONIC references are installed under
+  `GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example`, matching
+  HoloMotion NPZs are under `motion_pipeline_out/dance_cut_clips/holomotion_npz`,
+  and the manifest is `motion_pipeline_out/dance_cut_clips/manifest.json`.
+  Documentation is in
+  `GR00T-WholeBodyControl-main/verification/DANCE_CUT_CLIPS.md`. These are
+  verified inputs only; the tracker comparison item remains open until
+  release-proof SONIC/HoloMotion RMSE runs exist.

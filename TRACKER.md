@@ -16,4 +16,8 @@
   - [ ] Calculate HoloMotion RMSE and compare to SONIC release-proof runs.
 - [ ] run motion tracking assessment also based on cut clips (2 + 5 + 2 seconds), choose clips that can achieve low RMSE in the full run, choose about 6 distinct subclips freely from dance "chicken", "phony" and "heart111". Compare HoloMotion and SONIC Sim2Sim performance.
   - [ ] For every generated dance cut clip, build the clip as 2s neutral transition in, 5s source segment, and 2s neutral transition out before any SONIC/HoloMotion sim test.
+  - [x] Added `verification/scripts/build_dance_cut_clips.py` to create fixed comparable cut inputs without HoloMotion default slicing/cutting logic.
+  - [x] Generated six cut inputs (`dance_chicken_c01/c02`, `dance_phony_c01/c02`, `dance_heart111_c01/c02`, all `_neutral2s`) with matching installed SONIC references and validated HoloMotion NPZs; manifest is `motion_pipeline_out/dance_cut_clips/manifest.json` and notes are in `GR00T-WholeBodyControl-main/verification/DANCE_CUT_CLIPS.md`.
+  - [ ] Run SONIC release-proof motion tracking on selected cut clips and collect RMSE/release-order evidence.
+  - [ ] Run comparable HoloMotion motion tracking on the same cut clips and compare RMSE to SONIC.
 - [ ] run motion tracking assessment based on some SONIC clips that SONIC itself handles well, like ("walk..." and "macarena"), choose 4 distinct clips. Assess in HoloMotion abd SONIC and compare them.
