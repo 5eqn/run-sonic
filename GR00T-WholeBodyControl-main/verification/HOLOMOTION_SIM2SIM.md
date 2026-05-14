@@ -44,23 +44,32 @@ Approach:
   links, using MuJoCo FK from the GMR G1 model.
 - Preserve float32 array types and normalized XYZW quaternions.
 
-First generated and validated clip:
+Generated and validated full-run dance clips:
 
-- Source GMR:
-  `motion_pipeline_out/sonic_pipeline/04_gmr_robot/dance_heart111_smpl.pkl`
-- Output NPZ:
-  `motion_pipeline_out/holomotion_npz/dance_heart111_neutral2s_holomotion.npz`
-- Manifest:
-  `motion_pipeline_out/holomotion_npz/dance_heart111_neutral2s_holomotion.json`
-- Validation manifest:
-  `motion_pipeline_out/holomotion_npz/validation_manifest.json`
-- Validation result: 1182 frames, 30 Hz, `ref_dof_pos`/`ref_dof_vel`
-  shape `[1182, 29]`, body arrays shape `[1182, 30, *]`, max quaternion norm
-  error `4.76e-08`.
+- `motion_pipeline_out/holomotion_npz/dance_chicken_neutral2s_holomotion.npz`:
+  696 frames, 30 Hz, 23.17s.
+- `motion_pipeline_out/holomotion_npz/dance_heart111_neutral2s_holomotion.npz`:
+  1182 frames, 30 Hz, 39.37s.
+- `motion_pipeline_out/holomotion_npz/dance_maimai_neutral2s_holomotion.npz`:
+  1813 frames, 30 Hz, 60.40s.
+- `motion_pipeline_out/holomotion_npz/dance_phony_neutral2s_holomotion.npz`:
+  1330 frames, 30 Hz, 44.30s.
+- `motion_pipeline_out/holomotion_npz/dance_readyforit_neutral2s_holomotion.npz`:
+  1148 frames, 30 Hz, 38.23s.
+
+Validation manifest:
+
+- `motion_pipeline_out/holomotion_npz/dance_full_validation_manifest.json`
+
+Validation result:
+
+- Every clip has finite float32 arrays with `ref_dof_pos`/`ref_dof_vel` shape
+  `[T, 29]`.
+- Every clip has HoloMotion body arrays with shape `[T, 30, *]`.
+- Quaternion max norm error is below `4.8e-08` for all clips.
 
 ## Next Work
 
-- Generate the remaining HoloMotion NPZ clips needed by `TRACKER.md`.
 - Keep `neutral2s` in the generated dance NPZ names and manifests unless a
   later task is explicitly testing the raw beginning-fall failure mode.
 - Decide whether to install/expose ROS2 for the stock HoloMotion deploy route
