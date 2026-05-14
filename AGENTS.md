@@ -321,3 +321,18 @@ Example workflow:
   `0.00866` RMSE) but `dance_phony_perjointaccel_neutral2s_releaseproof` had
   `fall_warning_count=2418` and `joint_rmse_mean_rad=0.4689`. More aggressive
   per-joint smoothing can make tracking worse.
+- The `dance_phony` preprocessing/RMSE thread is paused as of 2026-05-14. The
+  clean default for future generated dance motion tracking is raw cached GMR
+  plus corrected SONIC joint order plus the standard 2s neutral intro/outro,
+  then release-proof sim. Treat slowing/scaling, smoothing, grounding, and
+  foot-lock generated variants as diagnostic/obsolete unless a later task
+  explicitly reopens them.
+- `verification/scripts/ground_gmr_motion.py` is exploratory overlay tooling for
+  root-z foot grounding and optional bounded XY foot locking. Verified phony
+  runs did not solve the failure:
+  `dance_phony_groundall_neutral2s_releaseproof` had 2428 fall warnings and
+  `joint_rmse_mean_rad=0.4951`;
+  `dance_phony_contactground_neutral2s_releaseproof` had 2415 fall warnings and
+  `joint_rmse_mean_rad=0.4635`;
+  `dance_phony_footlock_neutral2s_releaseproof` had 2597 fall warnings and
+  `joint_rmse_mean_rad=0.4874`.

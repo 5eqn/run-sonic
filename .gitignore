@@ -25,6 +25,10 @@ GR00T-WholeBodyControl-main/verification/*
 # never commit generated logs/videos/csvs
 GR00T-WholeBodyControl-main/verification/artifacts/
 
+# ignore HoloMotion by default
+HoloMotion/
+run-holomotion/
+
 # Python generated files
 __pycache__/
 *.pyc

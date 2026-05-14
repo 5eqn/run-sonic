@@ -156,3 +156,63 @@ step limiting, but it still fails the zero-fall / `<0.2` RMSE gate. The
 per-joint profile was more aggressive but worse in sim. Smoothing is therefore
 useful evidence but not yet the final fix for `dance_phony`; continue with
 motion-quality repair or generated-pose/root convention debugging.
+
+## Attempt 3: Foot-Grounding and Foot-Lock Root Repair
+
+Script: `verification/scripts/ground_gmr_motion.py`
+
+Approach:
+
+- Read cached GMR pickles and modify only the generated root trajectory before
+  SONIC conversion.
+- Always add the same 2.0s neutral entry/exit ramp used by the current default
+  dance preprocessing.
+- Keep stock SONIC deploy/controller source unchanged.
+- Try contact-aware vertical root grounding, all-frame vertical grounding, and
+  a bounded horizontal foot-lock pass based on low/slow foot contact segments.
+- Do not slow playback or scale joint amplitudes.
+
+Generated review videos:
+
+- `motion_pipeline_out/attempt_groundall/renders/dance_phony_groundall_neutral2s_g1.mp4`
+- `motion_pipeline_out/attempt_contactground/renders/dance_phony_contactground_neutral2s_g1.mp4`
+- `motion_pipeline_out/attempt_footlock/renders/dance_phony_footlock_neutral2s_g1.mp4`
+
+Sim results:
+
+- `dance_phony_groundall_neutral2s_releaseproof`: release proof present,
+  `fall_warning_count=2428`, `time_reset_count=0`,
+  `joint_rmse_mean_rad=0.4951`, lag-aligned `0.4893`.
+- `dance_phony_contactground_neutral2s_releaseproof`: release proof present,
+  `fall_warning_count=2415`, `time_reset_count=0`,
+  `joint_rmse_mean_rad=0.4635`, lag-aligned `0.4580`.
+- `dance_phony_footlock_neutral2s_releaseproof`: release proof present,
+  `fall_warning_count=2597`, `time_reset_count=0`,
+  `joint_rmse_mean_rad=0.4874`, lag-aligned `0.4814`.
+
+Conclusion:
+
+Simple root grounding and kinematic foot locking did not solve `dance_phony`.
+Contact-aware grounding slightly improved RMSE relative to the raw neutral
+variant, but all tested root repairs still fell late and remained far above the
+zero-fall / `<0.2` RMSE gate. Treat this script as exploratory tooling only.
+
+## Paused State and Current Default
+
+As of 2026-05-14 this `dance_phony` preprocessing thread is paused. It has
+exploration room, but the verified non-cheating attempts have not produced a
+clear final-quality result.
+
+The clean default for generated dance motion tracking is:
+
+- Start from the raw cached GMR output in
+  `motion_pipeline_out/sonic_pipeline/04_gmr_robot`.
+- Convert with the corrected SONIC joint order.
+- Add only the standard 2.0s neutral intro/outro transition before sim testing.
+- Use release-proof motion tracking runs with CONTROL observed, support
+  released and confirmed inactive, then `T` sent.
+
+Do not use the smoothing, slowing/scaling, grounding, or foot-lock variants as
+preferred reviewer motions unless a later task explicitly reopens that
+experiment. They are diagnostic artifacts and may be obsolete for future
+comparisons.
