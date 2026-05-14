@@ -42,6 +42,10 @@ GMR_SMPLX_BODY_MODELS = GMR_ROOT / "assets" / "body_models"
 SONIC_PLAYBACK_HZ = 50.0
 
 BODY_INDEXES = np.array([0, 4, 10, 18, 5, 11, 19, 9, 16, 22, 28, 17, 23, 29], dtype=np.int64)
+SONIC_JOINT_FROM_MUJOCO = np.array(
+    [0, 6, 12, 1, 7, 13, 2, 8, 14, 3, 9, 15, 22, 4, 10, 16, 23, 5, 11, 17, 24, 18, 25, 19, 26, 20, 27, 21, 28],
+    dtype=np.int64,
+)
 
 
 def _sonic_body_names() -> list[str]:
@@ -232,8 +236,9 @@ def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, inst
     root_pos = _resample_linear(np.asarray(motion["root_pos"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
     root_rot_xyzw = _resample_quat_xyzw(np.asarray(motion["root_rot"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
     root_quat_wxyz = _quat_xyzw_to_wxyz(root_rot_xyzw)
-    dof_pos = _resample_linear(np.asarray(motion["dof_pos"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
-    frames = dof_pos.shape[0]
+    dof_pos_mujoco = _resample_linear(np.asarray(motion["dof_pos"], dtype=np.float64), fps, SONIC_PLAYBACK_HZ)
+    dof_pos_sonic = dof_pos_mujoco[:, SONIC_JOINT_FROM_MUJOCO]
+    frames = dof_pos_mujoco.shape[0]
 
     model = mujoco.MjModel.from_xml_path(str(GMR_G1_XML))
     data = mujoco.MjData(model)
@@ -243,17 +248,17 @@ def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, inst
     for i in range(frames):
         data.qpos[:3] = root_pos[i]
         data.qpos[3:7] = root_quat_wxyz[i]
-        data.qpos[7 : 7 + dof_pos.shape[1]] = dof_pos[i]
+        data.qpos[7 : 7 + dof_pos_mujoco.shape[1]] = dof_pos_mujoco[i]
         mujoco.mj_forward(model, data)
         body_pos[i] = data.xpos[body_ids]
         body_quat[i] = data.xquat[body_ids]
 
-    joint_vel = _finite_diff(dof_pos, SONIC_PLAYBACK_HZ)
+    joint_vel = _finite_diff(dof_pos_sonic, SONIC_PLAYBACK_HZ)
     body_lin_vel = _finite_diff(body_pos, SONIC_PLAYBACK_HZ)
     body_ang_vel = _angular_velocity_wxyz(body_quat, SONIC_PLAYBACK_HZ)
 
     motion_dir = output_dir / motion_name
-    _write_csv(motion_dir / "joint_pos.csv", dof_pos, [f"joint_{i}" for i in range(dof_pos.shape[1])])
+    _write_csv(motion_dir / "joint_pos.csv", dof_pos_sonic, [f"joint_{i}" for i in range(dof_pos_sonic.shape[1])])
     _write_csv(motion_dir / "joint_vel.csv", joint_vel, [f"joint_vel_{i}" for i in range(joint_vel.shape[1])])
     _write_csv(motion_dir / "body_pos.csv", body_pos, [f"body_{i//3}_{'xyz'[i%3]}" for i in range(body_pos.shape[1] * 3)])
     _write_csv(motion_dir / "body_quat.csv", body_quat, [f"body_{i//4}_{'wxyz'[i%4]}" for i in range(body_quat.shape[1] * 4)])
@@ -267,7 +272,7 @@ def convert_gmr_to_sonic(gmr_pkl: Path, motion_name: str, output_dir: Path, inst
         f"{BODY_INDEXES}\n\n"
         f"Total timesteps: {frames}\n\n"
         "Data arrays summary:\n"
-        f"  joint_pos: {dof_pos.shape} (float64)\n"
+        f"  joint_pos: {dof_pos_sonic.shape} (float64, SONIC policy joint order)\n"
         f"  joint_vel: {joint_vel.shape} (float64)\n"
         f"  body_pos_w: {body_pos.shape} (float64)\n"
         f"  body_quat_w: {body_quat.shape} (float64)\n"
@@ -386,6 +391,12 @@ def main() -> None:
     parser.add_argument("--videos-dir", type=Path, default=REPO_ROOT / "videos")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--reference-dir", type=Path, default=REPO_ROOT / "motion_pipeline_reference" / "test_run")
+    parser.add_argument(
+        "--reuse-gmr-dir",
+        type=Path,
+        default=None,
+        help="Reuse precomputed <stem>_smpl.pkl files from this directory when present",
+    )
     parser.add_argument("--only", nargs="*", default=None, help="Video stems to process")
     parser.add_argument("--install", action="store_true", help="Install SONIC CSV folders into reference/example")
     parser.add_argument("--motion-name-suffix", default="", help="Suffix for installed/generated SONIC motion names")
@@ -396,6 +407,8 @@ def main() -> None:
     args.videos_dir = args.videos_dir.resolve()
     args.output_dir = args.output_dir.resolve()
     args.reference_dir = args.reference_dir.resolve()
+    if args.reuse_gmr_dir is not None:
+        args.reuse_gmr_dir = args.reuse_gmr_dir.resolve()
 
     videos = sorted(args.videos_dir.glob("*.mp4"))
     if args.only:
@@ -418,8 +431,18 @@ def main() -> None:
         else:
             gvhmr_pred = run_gvhmr(video, args.output_dir / "01_gvhmr_raw", args.static_cam, args.cpu_gvhmr)
 
-        gmr_pkl = args.output_dir / "04_gmr_robot" / f"{stem}_smpl.pkl"
-        retarget_gvhmr_to_gmr(gvhmr_pred, gmr_pkl)
+        reused_gmr_pkl = None
+        if args.reuse_gmr_dir is not None:
+            candidate = args.reuse_gmr_dir / f"{stem}_smpl.pkl"
+            if candidate.exists():
+                reused_gmr_pkl = candidate
+                print(f"Reusing precomputed GMR pickle: {reused_gmr_pkl}", flush=True)
+
+        if reused_gmr_pkl is not None:
+            gmr_pkl = reused_gmr_pkl
+        else:
+            gmr_pkl = args.output_dir / "04_gmr_robot" / f"{stem}_smpl.pkl"
+            retarget_gvhmr_to_gmr(gvhmr_pred, gmr_pkl)
         motion_name = f"{stem}{args.motion_name_suffix}"
         sonic_dir = convert_gmr_to_sonic(gmr_pkl, motion_name, args.output_dir / "sonic_reference", args.install)
 
@@ -430,6 +453,8 @@ def main() -> None:
             "sonic_motion_name": motion_name,
             "sonic_motion_dir": str(sonic_dir),
         }
+        if reused_gmr_pkl is not None:
+            record["reused_gmr_pkl"] = str(reused_gmr_pkl)
         if args.render:
             record["g1_render_mp4"] = str(render_gmr_motion(gmr_pkl, args.output_dir / "renders" / f"{stem}_g1.mp4"))
         if stem == "dance_chicken":

@@ -259,6 +259,28 @@ Example workflow:
   absolute paths and supports `--motion-name-suffix`; use this to install
   generated variants as separate selectable clips without overwriting previous
   evidence.
+- The real motion-pipeline fix was a joint-order remap in
+  `verification/scripts/sonic_motion_pipeline.py`: GMR `dof_pos` is in
+  MuJoCo/GMR actuator order, but SONIC reference `joint_pos.csv` must be in the
+  deploy policy order. The old sanitize helper was removed; do not resurrect
+  root/joint sanitization as a primary path.
+- `dance_chicken_sonicorder_releaseproof` confirmed the remap-only fix is real:
+  zero falls/resets and `joint_rmse_mean_rad=0.3234`, accepted as sufficient by
+  the user even though it is above the original aspirational target.
+- Reusing existing `motion_pipeline_out/sonic_pipeline/04_gmr_robot/*.pkl`
+  through `sonic_motion_pipeline.py --reuse-gmr-dir ... --motion-name-suffix
+  _sonicorder` produced the current per-motion split without rerunning GVHMR:
+  `dance_heart111_sonicorder_releaseproof` had zero fall warnings,
+  `time_reset_count=3`, `joint_rmse_mean_rad=0.1679`; 
+  `dance_maimai_sonicorder_releaseproof` had zero falls/resets,
+  `joint_rmse_mean_rad=0.1122`;
+  `dance_phony_sonicorder_releaseproof` still failed with
+  `fall_warning_count=2264`, `joint_rmse_mean_rad=0.4785`;
+  `dance_readyforit_sonicorder_releaseproof` still failed with
+  `fall_warning_count=4152`, `joint_rmse_mean_rad=0.7556`.
+- Current next-focus motions are therefore `dance_phony` and
+  `dance_readyforit`; their remaining failure is not explained by the SONIC/GMR
+  joint-order mismatch.
 - If `nvidia-smi` reports `Failed to initialize NVML: Unknown Error`, check
   device access directly. In the 2026-05-13 container, both user and root got
   `EPERM` opening `/dev/nvidiactl` and `/dev/nvidia0` with `O_RDWR`, so the

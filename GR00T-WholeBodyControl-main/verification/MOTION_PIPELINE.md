@@ -17,6 +17,18 @@ The runner uses reference GVHMR predictions from
 `motion_pipeline_reference/test_run/01_gvhmr_raw/` when available, otherwise it
 uses cached local predictions under `motion_pipeline_out/sonic_pipeline/`.
 
+To rebuild only the SONIC CSV references from already-generated GMR pickles,
+reuse the existing robot retargeting output directly:
+
+```bash
+MUJOCO_GL=egl .venv_motion/bin/python \
+  GR00T-WholeBodyControl-main/verification/scripts/sonic_motion_pipeline.py \
+  --only dance_chicken dance_heart111 dance_maimai dance_phony dance_readyforit \
+  --reuse-gmr-dir /workspace/run-sonic/motion_pipeline_out/sonic_pipeline/04_gmr_robot \
+  --output-dir /workspace/run-sonic/motion_pipeline_out/sonic_pipeline_jointorder_reuse \
+  --install --motion-name-suffix _sonicorder
+```
+
 ## Verified Outputs
 
 Source videos in `videos/`:
@@ -131,6 +143,50 @@ The same release-order proof was rerun for the known-good macarena control path:
 (`lag_aligned_joint_rmse_mean_rad=0.1313` at `0.04 s`). This confirms the
 verification workflow is still valid while `dance_chicken` remains chaotic.
 
+## Joint-Order Remap Fix
+
+The actual motion-pipeline bug was not root drift or the deleted sanitizing
+experiments. GMR writes `dof_pos` in its MuJoCo actuator order, while SONIC's
+reference CSVs must store joints in the deploy policy order. The first frame
+looked plausible because the root/body kinematics were still computed from the
+MuJoCo-order GMR pose, but SONIC tracked the wrong joint columns during
+playback. `verification/scripts/sonic_motion_pipeline.py` now remaps
+`dof_pos` into SONIC order before writing `joint_pos.csv` and recomputing
+`joint_vel.csv`.
+
+Legacy motion sanitizing logic was removed after the remap fix to avoid sending
+future debugging down the wrong path.
+
+Accepted `dance_chicken` remap proof:
+
+- Run: `verification/artifacts/dance_chicken_sonicorder_releaseproof/`
+- Installed motion: `GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/dance_chicken_sonicorder`
+- `fall_warning_count: 0`
+- `time_reset_count: 0`
+- `joint_rmse_mean_rad: 0.3234`
+- `lag_aligned_joint_rmse_mean_rad: 0.3168`
+
+The same remap-only conversion was then applied by reusing the existing
+`motion_pipeline_out/sonic_pipeline/04_gmr_robot/*.pkl` files and installing
+`*_sonicorder` motions:
+
+- `dance_heart111_sonicorder_releaseproof`: zero fall warnings, `time_reset_count: 3`,
+  `joint_rmse_mean_rad: 0.1679`, `lag_aligned_joint_rmse_mean_rad: 0.1635`
+- `dance_maimai_sonicorder_releaseproof`: zero fall warnings, zero resets,
+  `joint_rmse_mean_rad: 0.1122`, `lag_aligned_joint_rmse_mean_rad: 0.1089`
+- `dance_phony_sonicorder_releaseproof`: `fall_warning_count: 2264`,
+  `joint_rmse_mean_rad: 0.4785`
+- `dance_readyforit_sonicorder_releaseproof`: `fall_warning_count: 4152`,
+  `joint_rmse_mean_rad: 0.7556`
+
+This splits the generated motions into two groups:
+
+- `dance_chicken`, `dance_heart111`, and `dance_maimai` are substantially fixed by
+  the joint-order remap alone.
+- `dance_phony` and `dance_readyforit` still fail after the remap, so their
+  remaining issue is inside the generated motion content itself rather than the
+  SONIC CSV joint convention.
+
 ## 50 Hz Field Fix and CUDA GVHMR Checks
 
 The stock SONIC converter expects already-computed pickle fields
@@ -162,8 +218,8 @@ This confirms that fixing velocity and other computed fields is necessary but
 not sufficient. The remaining failure is in the generated GVHMR/GMR motion
 quality/convention, not in stock SONIC source.
 
-`dance_chicken` scale was compared against stock motions before trying scale
-sanitization. It is not unusually large: `walking_quip_360_R_002__A428_M` has
+`dance_chicken` scale was compared against stock motions before the joint-order
+fix. It is not unusually large: `walking_quip_360_R_002__A428_M` has
 about `4.98 m` XY range versus `1.67 m` for `dance_chicken_50hz`, and
 `dance_readyforit` has about `4.53 m` XY range. The generated clip's joint
 sharpness is high, but its global path scale is not the root explanation.
@@ -210,7 +266,8 @@ still fails sim2sim:
 
 ## Runtime Note
 
-During this run, `nvidia-smi` failed with `Failed to initialize NVML: Unknown
-Error`, and root could not open `/dev/nvidiactl` or `/dev/nvidia0` with
-`O_RDWR` due container device policy returning `EPERM`. GVHMR for
-`dance_heart111` and `dance_maimai` was therefore run through the CPU fallback.
+`nvidia-smi` is healthy again in the current container, but CUDA/static-camera
+reruns were not needed for the accepted joint-order follow-up: reusing the
+existing `motion_pipeline_out/sonic_pipeline/04_gmr_robot` GMR pickles and
+reconstructing SONIC references produced the same converter-side result more
+directly.

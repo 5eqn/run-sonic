@@ -159,6 +159,31 @@ Generated-motion follow-up on 2026-05-13:
   observed before support release, support release was confirmed with
   `support_active=0`, and `T` was sent only after release.
 
+Joint-order remap follow-up on 2026-05-13:
+
+- The real converter bug was joint ordering: GMR `dof_pos` is in MuJoCo/GMR
+  actuator order, while SONIC motion CSVs must be in the deploy policy joint
+  order. `verification/scripts/sonic_motion_pipeline.py` now remaps joints
+  before writing `joint_pos.csv` and `joint_vel.csv`.
+- Legacy `verification/scripts/sanitize_reference_motion.py` was removed so
+  later agents do not confuse dead-end sanitizing experiments with the actual
+  fix.
+- `dance_chicken_sonicorder_releaseproof` validated the remap itself:
+  zero falls/resets and `joint_rmse_mean_rad: 0.3234`.
+- Reusing the existing `motion_pipeline_out/sonic_pipeline/04_gmr_robot/*.pkl`
+  files to build `*_sonicorder` motions split the remaining dances into two
+  groups:
+  `dance_heart111_sonicorder_releaseproof` had zero fall warnings,
+  `time_reset_count: 3`, and `joint_rmse_mean_rad: 0.1679`;
+  `dance_maimai_sonicorder_releaseproof` had zero falls/resets and
+  `joint_rmse_mean_rad: 0.1122`;
+  `dance_phony_sonicorder_releaseproof` still failed with
+  `fall_warning_count: 2264` and `joint_rmse_mean_rad: 0.4785`;
+  `dance_readyforit_sonicorder_releaseproof` still failed with
+  `fall_warning_count: 4152` and `joint_rmse_mean_rad: 0.7556`.
+- This means `dance_phony` and `dance_readyforit` still need motion-quality or
+  convention debugging beyond the fixed SONIC joint remap.
+
 Velocity tracking results:
 
 - `fall_warning_count: 0`
