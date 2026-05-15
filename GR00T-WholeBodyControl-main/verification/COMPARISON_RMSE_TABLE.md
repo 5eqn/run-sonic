@@ -44,12 +44,29 @@ Video integrity check:
 
 - All ten final side-by-side MP4s were regenerated with H.264 video,
   `yuv420p` pixel format, `+faststart`, `1280x480`, and `30 fps`.
+- Both panels are rendered from simulator bridge `lowcmd.csv` measured joints
+  and `sim_root_qpos.csv` root poses sampled at the same sim-time rows. They
+  are then replayed on motion phase time: SONIC uses `csv/motion_playing.csv`
+  playback duration, HoloMotion uses `holomotion_policy_log.csv` `policy_frame`
+  duration. The old raw-sim-time replay made HoloMotion appear about `0.5-1s`
+  late because SONIC and HoloMotion simulator windows ran at different
+  sim-time-to-policy-time ratios.
+- Each MP4 has a matching `*_side_by_side_timing.json` sidecar recording the
+  timing source, sim duration, phase duration, and scale used for each panel.
 - `ffprobe` successfully read all ten final MP4s and `ffmpeg -v error -i
   <file> -f null -` decoded them without errors.
 - The ten saved `*_side_by_side_frame.png` images have nonblank pixel variance.
-- `dance_phony_c03_neutral2s_side_by_side_frame.png` and
+- `dance_phony_c03_neutral2s_side_by_side_frame.png`,
+  `forward_lunge_R_001__A359_M_side_by_side_frame.png`, and
   `squat_001__A359_side_by_side_frame.png` were manually inspected and show
-  both robots visible in frame.
+  both robots visible in frame with feet on the floor.
+
+Joint-order check:
+
+- `/workspace/run-sonic/.venv_motion/bin/python
+  GR00T-WholeBodyControl-main/verification/scripts/audit_joint_order.py`
+  passes. It verifies hardware/MJCF order, SONIC policy order, HoloMotion ONNX
+  order, by-name remaps, renderer order, and representative NPZ DOF width.
 
 Final active comparison references:
 

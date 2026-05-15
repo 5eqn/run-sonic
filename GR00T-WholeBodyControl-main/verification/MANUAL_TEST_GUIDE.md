@@ -137,6 +137,10 @@ touch verification/artifacts/manual_motion_vnc/start_motion
 For the full comparison table and artifact names, see
 `verification/COMPARISON_RMSE_TABLE.md`.
 
+The automation-only comparison path, including the `SONIC_INIT_REFERENCE`
+split and the MP4 rendering pipeline, is documented separately in
+`verification/COMPARISON_AUTOMATED_RUNBOOK.md`.
+
 Useful motion keys:
 
 - `N` / `P`: next / previous motion

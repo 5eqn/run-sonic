@@ -122,6 +122,19 @@ Final scripts for the comparison path:
   `verification/scripts/collect_holomotion_metrics.py`
 - Videos: `verification/scripts/render_comparison_video.py`
 
+Automation-only path details and the init-reference split are documented in
+`verification/COMPARISON_AUTOMATED_RUNBOOK.md`.
+
+Run `verification/scripts/audit_joint_order.py` with `.venv_motion` before
+counting new SONIC/HoloMotion comparison evidence. The comparison renderer uses
+the simulator bridge `lowcmd.csv` and `sim_root_qpos.csv` for both stacks so
+joints and root pose are sampled from the same MuJoCo sim-time rows. It then
+maps those physical samples onto motion phase time: SONIC from
+`csv/motion_playing.csv` and HoloMotion from `holomotion_policy_log.csv`
+`policy_frame`. This fixes the old side-by-side replay bug where raw sim-time
+windows made HoloMotion appear about `0.5-1s` late even though the policy-frame
+joint logs were phase-aligned.
+
 Use these already-generated artifacts as the current high-quality verification
 baseline:
 

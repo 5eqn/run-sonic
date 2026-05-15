@@ -57,6 +57,9 @@ class Replay:
     rmse: float
     falls: int
     resets: int
+    sim_duration: float
+    phase_duration: float
+    timing_source: str
 
 
 def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
@@ -82,21 +85,9 @@ def _event_times(run_dir: Path) -> tuple[float | None, float | None]:
     return start, end
 
 
-def _root_window(run_dir: Path, start: float | None, end: float | None) -> tuple[np.ndarray, np.ndarray]:
+def _root_at(run_dir: Path, out_t_abs: np.ndarray) -> np.ndarray:
     root = _read_named(run_dir / "sim_root_qpos.csv")
     t = np.asarray(root["time_s"], dtype=float)
-    active = (np.asarray(root["support_active"], dtype=int) == 0) & (
-        np.asarray(root["cmd_received"], dtype=int) == 1
-    )
-    mask = np.ones(len(t), dtype=bool)
-    if start is not None:
-        mask &= t >= start
-    if end is not None:
-        mask &= t <= end
-    if not mask.any() or (mask.sum() > 1 and (t[mask][-1] - t[mask][0]) < 1.5):
-        mask = active
-    if not mask.any():
-        mask = np.ones(len(t), dtype=bool)
     qpos = np.column_stack(
         [
             root["root_x"],
@@ -108,10 +99,10 @@ def _root_window(run_dir: Path, start: float | None, end: float | None) -> tuple
             root["root_qz"],
         ]
     ).astype(float)
-    return t[mask] - t[mask][0], qpos[mask]
+    return _interp(t, qpos, out_t_abs)
 
 
-def _sonic_joints(run_dir: Path, start: float | None, end: float | None) -> tuple[np.ndarray, np.ndarray]:
+def _lowcmd_window(run_dir: Path, start: float | None, end: float | None) -> tuple[np.ndarray, np.ndarray]:
     lowcmd = _read_named(run_dir / "lowcmd.csv")
     t = np.asarray(lowcmd["time_s"], dtype=float)
     mask = np.ones(len(t), dtype=bool)
@@ -123,20 +114,57 @@ def _sonic_joints(run_dir: Path, start: float | None, end: float | None) -> tupl
         mask = (np.asarray(lowcmd["support_active"], dtype=int) == 0) & (
             np.asarray(lowcmd["cmd_received"], dtype=int) == 1
         )
+    if not mask.any():
+        mask = np.ones(len(t), dtype=bool)
     q = np.column_stack([lowcmd[f"measured_q_{i}"] for i in range(29)]).astype(float)
-    return t[mask] - t[mask][0], q[mask]
+    return t[mask], q[mask]
 
 
-def _holo_joints(run_dir: Path) -> tuple[np.ndarray, np.ndarray]:
-    rows = _read_csv_dicts(run_dir / "holomotion_policy_log.csv")
-    active = [row for row in rows if int(row["step_idx_input"]) >= 0]
-    if not active:
-        raise ValueError(f"{run_dir}: no active HoloMotion policy rows")
-    q = np.asarray(
-        [[float(row[f"measured_q_{i}"]) for i in range(29)] for row in active],
-        dtype=float,
-    )
-    return np.arange(len(q), dtype=float) / 50.0, q
+def _sonic_phase_duration(run_dir: Path) -> tuple[float | None, str]:
+    playing_path = run_dir / "csv" / "motion_playing.csv"
+    q_path = run_dir / "csv" / "q.csv"
+    if playing_path.exists() and q_path.exists():
+        playing = _read_named(playing_path)
+        q_log = _read_named(q_path)
+        n = min(len(playing), len(q_log))
+        mask = np.asarray(playing["playing_0"][:n], dtype=float) > 0.5
+        if mask.any():
+            t = np.asarray(q_log["time_ms"][:n], dtype=float) / 1000.0
+            return float(t[mask][-1] - t[mask][0]), "csv/motion_playing.csv"
+    return None, ""
+
+
+def _holomotion_phase_duration(run_dir: Path) -> tuple[float | None, str]:
+    log_path = run_dir / "holomotion_policy_log.csv"
+    if not log_path.exists():
+        return None, ""
+    rows = [
+        row
+        for row in _read_csv_dicts(log_path)
+        if int(row.get("policy_frame", "-1")) >= 0 and int(row.get("step_idx_input", "-1")) >= 0
+    ]
+    if len(rows) < 2:
+        return None, ""
+    meta_path = run_dir / "holomotion_policy_meta.json"
+    policy_hz = 50.0
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text())
+        policy_hz = float(meta.get("policy_hz", policy_hz))
+    first = int(rows[0]["policy_frame"])
+    last = int(rows[-1]["policy_frame"])
+    return float((last - first) / policy_hz), "holomotion_policy_log.csv:policy_frame"
+
+
+def _phase_duration(run_dir: Path, kind: str, fallback: float) -> tuple[float, str]:
+    if kind == "sonic":
+        duration, source = _sonic_phase_duration(run_dir)
+    elif kind == "holomotion":
+        duration, source = _holomotion_phase_duration(run_dir)
+    else:
+        raise ValueError(f"unknown kind: {kind}")
+    if duration is None or duration <= 0.0:
+        return fallback, "lowcmd.csv:sim_time_fallback"
+    return duration, source
 
 
 def _metrics(run_dir: Path) -> tuple[float, int, int]:
@@ -152,20 +180,27 @@ def _metrics(run_dir: Path) -> tuple[float, int, int]:
 
 def load_replay(run_dir: Path, kind: str, label: str) -> Replay:
     start, end = _event_times(run_dir)
-    root_t, root = _root_window(run_dir, start, end)
-    if kind == "sonic":
-        joint_t, q = _sonic_joints(run_dir, start, end)
-    elif kind == "holomotion":
-        joint_t, q = _holo_joints(run_dir)
+    sim_t_abs, q = _lowcmd_window(run_dir, start, end)
+    sim_duration = float(sim_t_abs[-1] - sim_t_abs[0]) if len(sim_t_abs) > 1 else 0.0
+    phase_duration, timing_source = _phase_duration(run_dir, kind, sim_duration)
+    if sim_duration > 0.0 and phase_duration > 0.0:
+        t = (sim_t_abs - sim_t_abs[0]) / sim_duration * phase_duration
     else:
-        raise ValueError(f"unknown kind: {kind}")
-    duration = min(float(root_t[-1]), float(joint_t[-1]))
-    n = max(2, min(len(root_t), len(joint_t)))
-    t = np.linspace(0.0, duration, n)
-    root_i = _interp(root_t, root, t)
-    q_i = _interp(joint_t, q, t)
+        t = np.zeros(len(sim_t_abs), dtype=float)
+    root = _root_at(run_dir, sim_t_abs)
     rmse, falls, resets = _metrics(run_dir)
-    return Replay(label=label, t=t, root=root_i, q=q_i, rmse=rmse, falls=falls, resets=resets)
+    return Replay(
+        label=label,
+        t=t,
+        root=root,
+        q=q,
+        rmse=rmse,
+        falls=falls,
+        resets=resets,
+        sim_duration=sim_duration,
+        phase_duration=phase_duration,
+        timing_source=timing_source,
+    )
 
 
 def _interp(src_t: np.ndarray, src_v: np.ndarray, out_t: np.ndarray) -> np.ndarray:
@@ -281,6 +316,35 @@ def main() -> int:
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     frame_out = args.frame_output or args.output.with_name(args.output.stem + "_frame.png")
+    timing_out = args.output.with_name(args.output.stem + "_timing.json")
+    timing_out.write_text(
+        json.dumps(
+            {
+                "motion_name": args.motion_name,
+                "sonic": {
+                    "run": str(args.sonic_run),
+                    "timing_source": sonic.timing_source,
+                    "sim_duration_s": sonic.sim_duration,
+                    "phase_duration_s": sonic.phase_duration,
+                    "sim_to_phase_scale": sonic.phase_duration / sonic.sim_duration
+                    if sonic.sim_duration > 0
+                    else 1.0,
+                },
+                "holomotion": {
+                    "run": str(args.holomotion_run),
+                    "timing_source": holo.timing_source,
+                    "sim_duration_s": holo.sim_duration,
+                    "phase_duration_s": holo.phase_duration,
+                    "sim_to_phase_scale": holo.phase_duration / holo.sim_duration
+                    if holo.sim_duration > 0
+                    else 1.0,
+                },
+                "render_duration_s": duration,
+            },
+            indent=2,
+        )
+        + "\n"
+    )
     writer = _open_h264_writer(args.output, args.fps, args.width * 2, args.height)
     if writer.stdin is None:
         raise RuntimeError(f"failed to open ffmpeg video writer: {args.output}")
@@ -303,7 +367,7 @@ def main() -> int:
                 [
                     f"{replay.label} | {args.motion_name}",
                     f"RMSE {replay.rmse:.4f} rad | falls {replay.falls} | resets {replay.resets}",
-                    f"t={t:.2f}s",
+                    f"phase={t:.2f}s",
                 ],
             )
             panels.append(bgr)
@@ -319,6 +383,7 @@ def main() -> int:
         renderer.close()
     print(args.output)
     print(frame_out)
+    print(timing_out)
     return 0
 
 

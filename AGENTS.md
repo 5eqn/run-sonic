@@ -482,3 +482,13 @@ Example workflow:
   through `ffmpeg` as H.264/`yuv420p` MP4s with `+faststart`. Verify playability
   with both `ffprobe` and `ffmpeg -v error -i <file> -f null -`; the old OpenCV
   `mp4v` outputs could be readable by `ffprobe` but fail in normal players.
+- The HoloMotion side-by-side video delay was a renderer timing bug, not a new
+  joint-order bug. `render_comparison_video.py` must sample measured joints from
+  `lowcmd.csv` and root from `sim_root_qpos.csv` at the same MuJoCo sim rows for
+  each stack, then replay those samples on motion phase time. SONIC phase comes
+  from `csv/motion_playing.csv`; HoloMotion phase comes from
+  `holomotion_policy_log.csv` `policy_frame`. Each final MP4 has a
+  `*_side_by_side_timing.json` sidecar documenting sim duration, phase duration,
+  and scale. Rendering raw sim seconds made HoloMotion appear about `0.5-1s`
+  late because SONIC and HoloMotion sim windows had different sim-time-to-policy
+  ratios.

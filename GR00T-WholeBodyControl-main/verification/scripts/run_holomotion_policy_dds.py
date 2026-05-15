@@ -390,6 +390,8 @@ class HoloMotionDdsPolicy:
         ref_pos_cur = self.ref_dof_pos_hw[cur, self.onnx_to_hw]
         ref_height_cur = np.asarray([self.ref_global_translation[cur, self.root_body_idx, 2]], dtype=np.float32)
 
+        # Direct DDS observation layout matches the exported actor obs_schema
+        # term order for the motion model.
         state_parts = [
             self.ref_gravity_cur(),
             self.ref_base_linvel(cur),
