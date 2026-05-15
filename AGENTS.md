@@ -434,12 +434,15 @@ Example workflow:
   SONIC-native CSV references to HoloMotion NPZs through the same shared
   preprocessor. It remaps SONIC policy joint order back to hardware/MuJoCo
   order for HoloMotion `ref_dof_pos/ref_dof_vel` and does not cut motions.
-- Final SONIC-native comparison evidence for the no-reset table:
-  `macarena_001__A545_M`, `squat_001__A359`,
-  `forward_lunge_R_001__A359_M`, and `walking_quip_360_R_002__A428` all have
-  SONIC RMSE below 0.2 (`0.1368`, `0.1340`, `0.1424`, `0.1243`) and
-  HoloMotion RMSE below 0.2 (`0.1360`, `0.1359`, `0.1556`, `0.1112`) with zero
-  fall warnings and zero MuJoCo time resets.
+- Current SONIC-native neutral2s comparison evidence:
+  `macarena_001__A545_M_neutral2s`, `squat_001__A359_neutral2s`,
+  `forward_lunge_R_001__A359_M_neutral2s`, and
+  `walking_quip_360_R_002__A428_neutral2s` all have SONIC RMSE below 0.2
+  (`0.1305`, `0.1120`, `0.1150`, `0.1149`) and HoloMotion RMSE below 0.2
+  (`0.1371`, `0.1317`, `0.1481`, `0.1079`) with zero simulator fall warnings.
+  The three non-macarena HoloMotion runs have zero MuJoCo resets; macarena
+  neutral2s repeatedly has time resets and must be treated as reset-bearing
+  diagnostic evidence, not no-reset final evidence.
 - Do not count `walking_quip_360_R_002__A428_M` in the final HoloMotion native
   table even though its RMSE is good: repeated HoloMotion DDS runs
   (`holomotion_native_walking_quip_sharedprep_holdgate`,
@@ -492,3 +495,19 @@ Example workflow:
   and scale. Rendering raw sim seconds made HoloMotion appear about `0.5-1s`
   late because SONIC and HoloMotion sim windows had different sim-time-to-policy
   ratios.
+- The HoloMotion intro/outro shakiness root cause was verification padding that
+  ramped root position/height. HoloMotion's built-in padding keeps root
+  position stationary at the clip boundary while transitioning DOFs/yaw. Use
+  stationary-root neutral padding for HoloMotion NPZs and SONIC-native
+  neutral2s comparison refs.
+- SONIC-native neutral2s refs live under
+  `motion_pipeline_out/sonic_native_neutral2s/sonic_reference/` and are
+  installed as selectable `*_neutral2s` folders under
+  `gear_sonic_deploy/reference/example/`; matching HoloMotion NPZs are under
+  `motion_pipeline_out/sonic_native_neutral2s/holomotion_npz/`.
+- Padded SONIC-native reruns passed for all four SONIC refs with zero
+  falls/resets. HoloMotion padded native reruns passed with zero falls/resets
+  for squat, forward lunge, and walking quip. HoloMotion
+  `macarena_001__A545_M_neutral2s` repeatedly had MuJoCo time resets despite
+  zero fall warnings and RMSE about 0.137, including a `--simulate-dt 0.0025`
+  diagnostic; do not count it as no-reset final evidence until fixed.

@@ -116,8 +116,9 @@ def analyze(run_dir: Path) -> dict:
         "deploy_timing": _analyze_timing(run_dir / "deploy_console.log"),
         "sim_root": _analyze_root(run_dir / "sim_root_qpos.csv", run_dir / "sim_console.log"),
     }
-    out = run_dir / "run_diagnostics.json"
-    out.write_text(json.dumps(result, indent=2) + "\n")
+    payload = json.dumps(result, indent=2) + "\n"
+    (run_dir / "run_diagnostics.json").write_text(payload)
+    (run_dir / "analysis_summary.json").write_text(payload)
     return result
 
 

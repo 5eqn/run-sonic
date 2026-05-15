@@ -48,7 +48,7 @@ Start the MuJoCo bridge and viewer:
 ```bash
 cd /workspace/run-sonic/GR00T-WholeBodyControl-main
 export DISPLAY=:1145
-export SONIC_INIT_REFERENCE="$PWD/gear_sonic_deploy/reference/example/macarena_001__A545_M"
+export SONIC_INIT_REFERENCE="$PWD/gear_sonic_deploy/reference/example/squat_001__A359_neutral2s"
 rm -f verification/artifacts/manual_motion_vnc/start_motion
 
 verification/scripts/run_unitree_mujoco_logged.sh manual_motion_vnc \
@@ -80,8 +80,8 @@ export DISPLAY=:1145
 
 /workspace/run-sonic/.venv_motion/bin/python \
   GR00T-WholeBodyControl-main/verification/scripts/run_holomotion_policy_dds.py \
-  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_holomotion_npz/macarena_001__A545_M_holomotion.npz \
-  --motion-name macarena_001__A545_M \
+  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_neutral2s/holomotion_npz/squat_001__A359_neutral2s_holomotion.npz \
+  --motion-name squat_001__A359_neutral2s \
   --artifact-dir /workspace/run-sonic/GR00T-WholeBodyControl-main/verification/artifacts/manual_motion_vnc \
   --start-file /workspace/run-sonic/GR00T-WholeBodyControl-main/verification/artifacts/manual_motion_vnc/start_motion \
   --domain 0 \
@@ -89,19 +89,20 @@ export DISPLAY=:1145
   --use-cuda
 ```
 
-For the final squat comparison, keep Terminal 1 on `manual_motion_vnc`, change
-`SONIC_INIT_REFERENCE` to the squat reference before starting the bridge, and
-use the same HoloMotion command shape with:
+For the walking comparison, keep Terminal 1 on `manual_motion_vnc`, change
+`SONIC_INIT_REFERENCE` to the walking neutral2s reference before starting the
+bridge, and use the same HoloMotion command shape with:
 
 ```bash
-  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_holomotion_npz/squat_001__A359_holomotion.npz \
-  --motion-name squat_001__A359
+  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_neutral2s/holomotion_npz/walking_quip_360_R_002__A428_neutral2s_holomotion.npz \
+  --motion-name walking_quip_360_R_002__A428_neutral2s
 ```
 
 ### SONIC manual keys
 
 1. Wait for `Init Done`.
-2. Press `N` once to select `macarena_001__A545_M`.
+2. Press `N` until the deploy console selects the matching `*_neutral2s`
+   motion, for example `squat_001__A359_neutral2s`.
 3. Press `]` to enter CONTROL.
 4. Wait for `transitioning to CONTROL state`.
 5. Release support:

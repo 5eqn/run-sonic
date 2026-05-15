@@ -51,6 +51,10 @@ Approach:
 - Read cached GMR pickles from `motion_pipeline_out/sonic_pipeline/04_gmr_robot`.
 - Apply the same 2.0s neutral intro/outro helper used for SONIC dance
   preprocessing to every generated dance full-run or cut-clip comparison.
+  HoloMotion exports use stationary-root padding: root position stays fixed at
+  the clip boundary while DOFs and yaw transition. This matches HoloMotion's
+  built-in padding and avoids the shaky verification-pipeline intro/outro caused
+  by ramping reference root height/position.
   Raw generated dance clips can fall at the beginning and should not be counted
   as comparable HoloMotion-vs-SONIC evidence.
 - `gmr_to_holomotion_npz.py`, `validate_holomotion_npz.py`,
@@ -236,16 +240,26 @@ hold-gated HoloMotion DDS sequence. These are motion-tracking comparisons only.
 
 | Motion | SONIC artifact / RMSE | HoloMotion artifact / RMSE | HoloMotion falls/resets |
 | --- | --- | --- | ---: |
-| `macarena_001__A545_M` | `macarena_sequence_releaseproof` / 0.1368 | `holomotion_native_macarena_sharedprep_holdgate` / 0.1360 | 0 / 0 |
-| `squat_001__A359` | `native_squat_releaseproof` / 0.1340 | `holomotion_native_squat_sharedprep_holdgate_relaxed` / 0.1359 | 0 / 0 |
-| `forward_lunge_R_001__A359_M` | `native_forward_lunge_releaseproof` / 0.1424 | `holomotion_native_forward_lunge_sharedprep_holdgate_loose_long` / 0.1556 | 0 / 0 |
-| `walking_quip_360_R_002__A428` | `native_walking_quip_nom_releaseproof` / 0.1243 | `holomotion_native_walking_quip_nom_sharedprep_holdgate` / 0.1112 | 0 / 0 |
+| `macarena_001__A545_M_neutral2s` | `native_macarena_neutral2s_releaseproof` / 0.1305 | `holomotion_native_macarena_neutral2s_holdgate` / 0.1371 | 0 / 2 |
+| `squat_001__A359_neutral2s` | `native_squat_neutral2s_releaseproof` / 0.1120 | `holomotion_native_squat_neutral2s_holdgate` / 0.1317 | 0 / 0 |
+| `forward_lunge_R_001__A359_M_neutral2s` | `native_forward_lunge_neutral2s_releaseproof` / 0.1150 | `holomotion_native_forward_lunge_neutral2s_holdgate` / 0.1481 | 0 / 0 |
+| `walking_quip_360_R_002__A428_neutral2s` | `native_walking_quip_neutral2s_releaseproof` / 0.1149 | `holomotion_native_walking_quip_neutral2s_holdgate` / 0.1079 | 0 / 0 |
 
 Every listed HoloMotion run has `sequence_events.csv` release ordering with
 support inactive before motion start, CUDA provider active in
 `holomotion_policy_meta.json`, and `rows_used` matching the reference length.
-Every listed SONIC-native comparison has zero simulator fall warnings, zero
-MuJoCo time resets, and HoloMotion RMSE below `0.2 rad`.
+Every listed SONIC-native comparison has zero simulator fall warnings and
+HoloMotion RMSE below `0.2 rad`. The three non-macarena neutral2s native
+HoloMotion rows also have zero MuJoCo time resets.
+
+`macarena_001__A545_M_neutral2s` is a reset-bearing diagnostic rather than
+no-reset final evidence. `holomotion_native_macarena_neutral2s_holdgate` and
+`holomotion_native_macarena_neutral2s_holdgate_rerun` both had two MuJoCo time
+resets during active released command rows; `holomotion_native_macarena_neutral2s_dt0025_holdgate`
+still reset three times at `--simulate-dt 0.0025`. All three had zero fall
+warnings and RMSE about `0.137-0.139`, so the failure is a repeatable
+HoloMotion/physics reset on the macarena neutral2s clip, not an intro/outro
+padding failure.
 
 Rejected native diagnostics:
 
@@ -304,6 +318,11 @@ intro/outro; cutting is still done outside the converter by the cut builder.
 preprocessor for SONIC-native CSV references. This keeps native HoloMotion NPZs
 in hardware/MuJoCo DOF order while deriving FK and velocity fields through the
 same code path as GMR-based exports.
+
+For SONIC-native comparisons, the converter can also write SONIC CSV
+`*_neutral2s` references through the same preprocessor. These are installed
+under `gear_sonic_deploy/reference/example/` and mirrored by HoloMotion NPZs
+under `motion_pipeline_out/sonic_native_neutral2s/holomotion_npz/`.
 
 ### Final Comparison Set
 

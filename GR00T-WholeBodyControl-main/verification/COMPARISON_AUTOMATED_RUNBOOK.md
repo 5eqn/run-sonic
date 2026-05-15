@@ -19,11 +19,11 @@ Example:
 ```bash
 cd /workspace/run-sonic/GR00T-WholeBodyControl-main
 verification/scripts/run_motion_sequence.py \
-  macarena_sequence_fastbridge \
+  native_squat_neutral2s_releaseproof \
   --duration 240 \
   --no-viewer \
-  --motion-name macarena_001__A545_M \
-  --init-reference "$PWD/gear_sonic_deploy/reference/example/macarena_001__A545_M" \
+  --motion-name squat_001__A359_neutral2s \
+  --init-reference "$PWD/gear_sonic_deploy/reference/example/squat_001__A359_neutral2s" \
   --publish-every 4 --log-every 4 --cmd-log-every 4
 ```
 
@@ -46,10 +46,10 @@ Example:
 ```bash
 cd /workspace/run-sonic/GR00T-WholeBodyControl-main
 .venv_sim/bin/python verification/scripts/run_holomotion_sequence.py \
-  holomotion_native_squat_sharedprep_holdgate_relaxed \
-  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_holomotion_npz/squat_001__A359_holomotion.npz \
-  --motion-name squat_001__A359 \
-  --init-reference /workspace/run-sonic/GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/backup_unused_20260515/example/squat_001__A359 \
+  holomotion_native_squat_neutral2s_holdgate \
+  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_neutral2s/holomotion_npz/squat_001__A359_neutral2s_holomotion.npz \
+  --motion-name squat_001__A359_neutral2s \
+  --init-reference /workspace/run-sonic/GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/squat_001__A359_neutral2s \
   --duration 45 --no-viewer \
   --startup-timeout 120 --playback-timeout 120 \
   --publish-every 4 --log-every 4 --cmd-log-every 4
@@ -57,6 +57,16 @@ cd /workspace/run-sonic/GR00T-WholeBodyControl-main
 
 Again, `SONIC_INIT_REFERENCE` only seeds the simulator bridge. The HoloMotion
 policy runner does not consume it directly.
+
+For SONIC-native reruns, use the `*_neutral2s` reference folders and matching
+`motion_pipeline_out/sonic_native_neutral2s/holomotion_npz/*_neutral2s_holomotion.npz`
+files. Those clips use stationary-root 2s intro/outro padding to match
+HoloMotion's built-in boundary padding semantics.
+
+Known caveat: the padded HoloMotion macarena run
+`holomotion_native_macarena_neutral2s_holdgate` has valid release order, zero
+fall warnings, and low RMSE, but repeats MuJoCo time resets. Do not use it as
+no-reset final evidence until that reset cause is fixed.
 
 ## Manual path
 

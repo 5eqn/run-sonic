@@ -201,7 +201,9 @@ def main() -> None:
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--motion-npz", type=Path)
     args = parser.parse_args()
-    print(json.dumps(collect(args.run_dir.resolve(), args.motion_npz), indent=2))
+    summary = collect(args.run_dir.resolve(), args.motion_npz)
+    (args.run_dir.resolve() / "metrics_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

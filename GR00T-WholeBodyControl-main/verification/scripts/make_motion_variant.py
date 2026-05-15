@@ -110,6 +110,7 @@ def neutral_ramp_variant(
     hold_seconds: float,
     speed_scale: float,
     joint_scales: dict[int, float],
+    root_strategy: str = "grounded",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     fps = float(motion["fps"])
     root_pos = np.asarray(motion["root_pos"], dtype=np.float64)
@@ -123,8 +124,18 @@ def neutral_ramp_variant(
 
     start_neutral_rot = _yaw_only_quat_xyzw(root_rot[0])
     end_neutral_rot = _yaw_only_quat_xyzw(root_rot[-1])
-    start_neutral_pos = _grounded_root_pos(root_pos[0, :2], start_neutral_rot, neutral_dof)
-    end_neutral_pos = _grounded_root_pos(root_pos[-1, :2], end_neutral_rot, neutral_dof)
+    if root_strategy == "grounded":
+        start_neutral_pos = _grounded_root_pos(root_pos[0, :2], start_neutral_rot, neutral_dof)
+        end_neutral_pos = _grounded_root_pos(root_pos[-1, :2], end_neutral_rot, neutral_dof)
+    elif root_strategy == "stationary":
+        # Match HoloMotion's built-in padding: keep the root position at the
+        # boundary frame while DOFs and yaw transition. Moving the reference
+        # root height during padding creates artificial ref-height/velocity
+        # targets that can shake the motion policy before/after the clip.
+        start_neutral_pos = root_pos[0].copy()
+        end_neutral_pos = root_pos[-1].copy()
+    else:
+        raise ValueError(f"unknown neutral root strategy: {root_strategy!r}")
 
     prefix_pos = [np.repeat(start_neutral_pos[None, :], hold_frames + 1, axis=0)]
     prefix_rot = [np.repeat(start_neutral_rot[None, :], hold_frames + 1, axis=0)]
@@ -165,6 +176,7 @@ def neutral_ramp_variant(
         "transition_frames_each_side": transition_frames,
         "hold_seconds": hold_seconds,
         "hold_frames_each_side": hold_frames + 1,
+        "root_strategy": root_strategy,
         "start_neutral_root_pos": start_neutral_pos.tolist(),
         "end_neutral_root_pos": end_neutral_pos.tolist(),
         "neutral_dof": neutral_dof.tolist(),
@@ -204,6 +216,16 @@ def main() -> None:
     )
     parser.add_argument("--install", action="store_true")
     parser.add_argument("--render", action="store_true")
+    parser.add_argument(
+        "--root-strategy",
+        choices=["grounded", "stationary"],
+        default="grounded",
+        help=(
+            "How to place neutral intro/outro root frames. Use stationary for "
+            "HoloMotion-style padding; grounded preserves the older SONIC "
+            "generated-dance behavior."
+        ),
+    )
     args = parser.parse_args()
     if args.speed_scale <= 0.0:
         raise SystemExit("--speed-scale must be positive")
@@ -229,6 +251,7 @@ def main() -> None:
         hold_seconds=args.hold_seconds,
         speed_scale=args.speed_scale,
         joint_scales=_parse_joint_scales(args.joint_scale),
+        root_strategy=args.root_strategy,
     )
 
     gmr_out = args.output_dir / "04_gmr_robot" / f"{args.motion_name}_smpl.pkl"

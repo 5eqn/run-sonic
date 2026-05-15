@@ -322,7 +322,7 @@ def main() -> int:
     assert_source_contains(holo_converter, r'"ref_dof_pos": ref\.dof_pos', "GMR HoloMotion NPZ remains HW order")
     assert_source_contains(
         native_converter,
-        r"dof_pos_mujoco\s*=\s*joint_pos_sonic\[:,\s*MUJOCO_FROM_SONIC_JOINT\]",
+        r'"dof_pos":\s*joint_pos_sonic\[:,\s*MUJOCO_FROM_SONIC_JOINT\]',
         "SONIC CSV policy order -> HoloMotion HW NPZ remap",
     )
 

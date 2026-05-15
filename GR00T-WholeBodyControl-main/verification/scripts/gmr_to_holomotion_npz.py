@@ -140,6 +140,7 @@ def convert_motion(
     neutral_ramp: bool,
     transition_seconds: float,
     hold_seconds: float,
+    neutral_root_strategy: str = "stationary",
     target_fps: float = 50.0,
     allow_raw_generated_dance: bool = False,
 ) -> dict[str, Any]:
@@ -159,6 +160,7 @@ def convert_motion(
             hold_seconds=hold_seconds,
             speed_scale=1.0,
             joint_scales={},
+            root_strategy=neutral_root_strategy,
         )
 
     arrays, ref = _motion_to_arrays(motion, target_fps)
@@ -178,6 +180,7 @@ def convert_motion(
         "valid_prefix_len": frames,
         "source_gmr": str(source_gmr),
         "neutral_ramp": bool(neutral_ramp),
+        "neutral_root_strategy": neutral_root_strategy if neutral_ramp else None,
         "resampled_to_target_fps": ref.resampled_to_target_fps,
         "preprocess_semantics": "shared_gmr_reference_v1_holomotion_fk_then_interpolate",
         "neutral_gate": {
@@ -201,6 +204,7 @@ def convert_motion(
         "source_fps": ref.source_fps,
         "target_fps": float(target_fps),
         "neutral_ramp": bool(neutral_ramp),
+        "neutral_root_strategy": neutral_root_strategy if neutral_ramp else None,
         "robot_config": str(HOLO_ROBOT_CONFIG),
         "arrays": {k: list(v.shape) for k, v in arrays.items()},
     }
@@ -215,6 +219,16 @@ def main() -> None:
     parser.add_argument("--neutral-ramp", action="store_true")
     parser.add_argument("--transition-seconds", type=float, default=2.0)
     parser.add_argument("--hold-seconds", type=float, default=0.5)
+    parser.add_argument(
+        "--neutral-root-strategy",
+        choices=["stationary", "grounded"],
+        default="stationary",
+        help=(
+            "Root placement for generated neutral intro/outro. The default "
+            "matches HoloMotion's built-in padding by keeping root position "
+            "stationary at clip boundaries."
+        ),
+    )
     parser.add_argument(
         "--target-fps",
         type=float,
@@ -238,6 +252,7 @@ def main() -> None:
         neutral_ramp=args.neutral_ramp,
         transition_seconds=args.transition_seconds,
         hold_seconds=args.hold_seconds,
+        neutral_root_strategy=args.neutral_root_strategy,
         target_fps=args.target_fps,
         allow_raw_generated_dance=args.allow_raw_generated_dance,
     )

@@ -150,6 +150,7 @@ def build_cut(
         neutral_ramp=True,
         transition_seconds=transition_seconds,
         hold_seconds=0.0,
+        neutral_root_strategy="stationary",
     )
     holo_manifest.write_text(json.dumps(holo_result, indent=2) + "\n")
     holo_validation = validate_holomotion_npz.validate(holo_npz)

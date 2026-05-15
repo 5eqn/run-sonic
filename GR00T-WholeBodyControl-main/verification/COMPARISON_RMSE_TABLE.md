@@ -1,7 +1,9 @@
 # SONIC / HoloMotion RMSE Comparison Table
 
 This is the final tracker comparison set: six 2s+5s+2s dance cuts and four
-SONIC-native clips. Every listed row uses the same decoupled Unitree MuJoCo
+SONIC-native clips. The SONIC-native rows now use explicit 2s neutral
+intro/outro `*_neutral2s` references on both SONIC and HoloMotion. Every listed
+row uses the same decoupled Unitree MuJoCo
 bridge, the same control -> support release -> act ordering, motion RMSE
 metrics, and a side-by-side MP4 under
 `verification/artifacts/comparison_videos/`.
@@ -21,28 +23,33 @@ CONTROL/release/`T` ordering.
 | `cut` | `dance_phony_c03_neutral2s` | `dance_phony_c03_neutral2s_releaseproof` | 0.1086 | 0/0 | `holomotion_phony_c03_50hz_holdgate` | 0.1328 | 0/0 | `comparison_videos/dance_phony_c03_neutral2s_side_by_side.mp4` |
 | `cut` | `dance_phony_c04_neutral2s` | `dance_phony_c04_neutral2s_releaseproof` | 0.1377 | 0/0 | `holomotion_phony_c04_50hz_holdgate` | 0.1559 | 0/0 | `comparison_videos/dance_phony_c04_neutral2s_side_by_side.mp4` |
 | `cut` | `dance_heart111_c01_neutral2s` | `dance_heart111_c01_neutral2s_sharedprep_releaseproof` | 0.1254 | 0/0 | `holomotion_heart111_c01_sharedprep_50hz_holdgate` | 0.1438 | 0/0 | `comparison_videos/dance_heart111_c01_neutral2s_side_by_side.mp4` |
-| `sonic_native` | `macarena_001__A545_M` | `macarena_sequence_releaseproof` | 0.1368 | 0/0 | `holomotion_native_macarena_sharedprep_holdgate` | 0.1360 | 0/0 | `comparison_videos/macarena_001__A545_M_side_by_side.mp4` |
-| `sonic_native` | `squat_001__A359` | `native_squat_releaseproof` | 0.1340 | 0/0 | `holomotion_native_squat_sharedprep_holdgate_relaxed` | 0.1359 | 0/0 | `comparison_videos/squat_001__A359_side_by_side.mp4` |
-| `sonic_native` | `forward_lunge_R_001__A359_M` | `native_forward_lunge_releaseproof` | 0.1424 | 0/0 | `holomotion_native_forward_lunge_sharedprep_holdgate_loose_long` | 0.1556 | 0/0 | `comparison_videos/forward_lunge_R_001__A359_M_side_by_side.mp4` |
-| `sonic_native` | `walking_quip_360_R_002__A428` | `native_walking_quip_nom_releaseproof` | 0.1243 | 0/0 | `holomotion_native_walking_quip_nom_sharedprep_holdgate` | 0.1112 | 0/0 | `comparison_videos/walking_quip_360_R_002__A428_side_by_side.mp4` |
+| `sonic_native` | `macarena_001__A545_M_neutral2s` | `native_macarena_neutral2s_releaseproof` | 0.1305 | 0/0 | `holomotion_native_macarena_neutral2s_holdgate` | 0.1371 | 0/2 | `comparison_videos/macarena_001__A545_M_neutral2s_side_by_side.mp4` |
+| `sonic_native` | `squat_001__A359_neutral2s` | `native_squat_neutral2s_releaseproof` | 0.1120 | 0/0 | `holomotion_native_squat_neutral2s_holdgate` | 0.1317 | 0/0 | `comparison_videos/squat_001__A359_neutral2s_side_by_side.mp4` |
+| `sonic_native` | `forward_lunge_R_001__A359_M_neutral2s` | `native_forward_lunge_neutral2s_releaseproof` | 0.1150 | 0/0 | `holomotion_native_forward_lunge_neutral2s_holdgate` | 0.1481 | 0/0 | `comparison_videos/forward_lunge_R_001__A359_M_neutral2s_side_by_side.mp4` |
+| `sonic_native` | `walking_quip_360_R_002__A428_neutral2s` | `native_walking_quip_neutral2s_releaseproof` | 0.1149 | 0/0 | `holomotion_native_walking_quip_neutral2s_holdgate` | 0.1079 | 0/0 | `comparison_videos/walking_quip_360_R_002__A428_neutral2s_side_by_side.mp4` |
 
 Notes:
 
-- All ten final comparison rows have SONIC RMSE below `0.2 rad`, HoloMotion RMSE
-  below `0.2 rad`, zero simulator fall warnings, and zero MuJoCo time resets.
-- `squat_001__A359` uses a relaxed HoloMotion pre-release hold gate
-  (`mean_abs <= 0.12`, `max_abs <= 0.55`) because the default gate stalled at
-  about `0.10/0.50 rad` while still holding the first target under support.
-  The relaxed run released only after convergence evidence was logged.
+- All ten rows have SONIC RMSE below `0.2 rad`, HoloMotion RMSE below
+  `0.2 rad`, and zero simulator fall warnings.
+- The three non-macarena SONIC-native neutral2s HoloMotion rows also have zero
+  MuJoCo time resets. `macarena_001__A545_M_neutral2s` is retained as a
+  reset-bearing diagnostic row: the HoloMotion run has valid release order,
+  zero fall warnings, and low RMSE, but `time_reset_count=2`. A same-command
+  rerun and a `--simulate-dt 0.0025` diagnostic reproduced time resets, so this
+  row is not no-reset final evidence.
 - `walking_quip_360_R_002__A428_M` is rejected for the final table even though
   RMSE was good: repeated HoloMotion DDS reruns reset MuJoCo time once during
   playback (`holomotion_native_walking_quip_sharedprep_holdgate`,
   `holomotion_native_walking_quip_sharedprep_holdgate_norestore`, and
   `holomotion_native_walking_quip_sharedprep_holdgate_dt0025`).
+- Pre-neutral2s native rows remain historical context. The current rerun set
+  uses stationary-root 2s neutral intro/outro for both SONIC CSV references and
+  HoloMotion NPZs.
 
 Video integrity check:
 
-- All ten final side-by-side MP4s were regenerated with H.264 video,
+- All ten current side-by-side MP4s were regenerated with H.264 video,
   `yuv420p` pixel format, `+faststart`, `1280x480`, and `30 fps`.
 - Both panels are rendered from simulator bridge `lowcmd.csv` measured joints
   and `sim_root_qpos.csv` root poses sampled at the same sim-time rows. They
@@ -53,12 +60,12 @@ Video integrity check:
   sim-time-to-policy-time ratios.
 - Each MP4 has a matching `*_side_by_side_timing.json` sidecar recording the
   timing source, sim duration, phase duration, and scale used for each panel.
-- `ffprobe` successfully read all ten final MP4s and `ffmpeg -v error -i
+- `ffprobe` successfully read all ten MP4s and `ffmpeg -v error -i
   <file> -f null -` decoded them without errors.
 - The ten saved `*_side_by_side_frame.png` images have nonblank pixel variance.
 - `dance_phony_c03_neutral2s_side_by_side_frame.png`,
-  `forward_lunge_R_001__A359_M_side_by_side_frame.png`, and
-  `squat_001__A359_side_by_side_frame.png` were manually inspected and show
+  `forward_lunge_R_001__A359_M_neutral2s_side_by_side_frame.png`, and
+  `squat_001__A359_neutral2s_side_by_side_frame.png` were manually inspected and show
   both robots visible in frame with feet on the floor.
 
 Joint-order check:
@@ -74,5 +81,7 @@ Final active comparison references:
   `dance_chicken_c04_neutral2s`, `dance_phony_c01_neutral2s`,
   `dance_phony_c03_neutral2s`, `dance_phony_c04_neutral2s`,
   `dance_heart111_c01_neutral2s`
-- SONIC-native: `macarena_001__A545_M`, `squat_001__A359`,
-  `forward_lunge_R_001__A359_M`, `walking_quip_360_R_002__A428`
+- SONIC-native: `macarena_001__A545_M_neutral2s`,
+  `squat_001__A359_neutral2s`,
+  `forward_lunge_R_001__A359_M_neutral2s`,
+  `walking_quip_360_R_002__A428_neutral2s`

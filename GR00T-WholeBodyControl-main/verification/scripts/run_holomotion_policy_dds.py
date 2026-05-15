@@ -25,9 +25,14 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VENV_SIM_SITE = REPO_ROOT / "GR00T-WholeBodyControl-main" / ".venv_sim" / "lib" / "python3.10" / "site-packages"
 UNITREE_SDK = REPO_ROOT / "GR00T-WholeBodyControl-main" / "external_dependencies" / "unitree_sdk2_python"
-for path in (VENV_SIM_SITE, UNITREE_SDK):
-    if str(path) not in sys.path:
-        sys.path.insert(0, str(path))
+if str(UNITREE_SDK) not in sys.path:
+    sys.path.insert(0, str(UNITREE_SDK))
+if str(VENV_SIM_SITE) not in sys.path:
+    # Keep .venv_motion's CUDA-enabled packages ahead of .venv_sim. The direct
+    # DDS runner borrows Unitree Python packages from .venv_sim, but prepending
+    # the whole site-packages directory can shadow onnxruntime-gpu with the
+    # simulator venv's CPU package.
+    sys.path.append(str(VENV_SIM_SITE))
 
 
 def ensure_cuda_library_path() -> None:
