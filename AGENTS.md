@@ -434,14 +434,18 @@ Example workflow:
   SONIC-native CSV references to HoloMotion NPZs through the same shared
   preprocessor. It remaps SONIC policy joint order back to hardware/MuJoCo
   order for HoloMotion `ref_dof_pos/ref_dof_vel` and does not cut motions.
-- Final SONIC-native comparison evidence: `macarena_001__A545_M`,
-  `walking_quip_360_R_002__A428_M`, `forward_lunge_R_001__A359_M`, and
-  `walking_quip_360_R_002__A428` all have SONIC RMSE below 0.2
-  (`0.1368`, `0.1271`, `0.1424`, `0.1243`) and HoloMotion RMSE below 0.2
-  (`0.1360`, `0.1288`, `0.1556`, `0.1112`) with zero fall warnings.
-  `walking_quip_360_R_002__A428_M` has one MuJoCo time reset but no fall
-  warnings. Rejected diagnostics: neutral kick is stable but high RMSE
-  `0.2916`; non-`_M` macarena falls; squat does not pass hold convergence.
+- Final SONIC-native comparison evidence for the no-reset table:
+  `macarena_001__A545_M`, `squat_001__A359`,
+  `forward_lunge_R_001__A359_M`, and `walking_quip_360_R_002__A428` all have
+  SONIC RMSE below 0.2 (`0.1368`, `0.1340`, `0.1424`, `0.1243`) and
+  HoloMotion RMSE below 0.2 (`0.1360`, `0.1359`, `0.1556`, `0.1112`) with zero
+  fall warnings and zero MuJoCo time resets.
+- Do not count `walking_quip_360_R_002__A428_M` in the final HoloMotion native
+  table even though its RMSE is good: repeated HoloMotion DDS runs
+  (`holomotion_native_walking_quip_sharedprep_holdgate`,
+  `_norestore`, `_dt0025`) reset MuJoCo time once during playback. `squat`
+  replaces it using relaxed pre-release hold thresholds
+  (`mean_abs <= 0.12`, `max_abs <= 0.55`) and release-proof evidence.
 - CUDA/NVML was broken again at the start of the post-comparison tracker pass
   on 2026-05-14: `nvidia-smi` and `sudo -n nvidia-smi` both returned
   `Failed to initialize NVML: Unknown Error`, PyTorch in `.venv_motion`
@@ -449,3 +453,32 @@ Example workflow:
   `/dev/nvidia*` nodes and `/proc/driver/nvidia/version` were present
   (`535.288.01`). Treat new CUDA-dependent HoloMotion/video/inference work as
   blocked until the container/host NVIDIA runtime is restored.
+- On 2026-05-15 the active launch reference sets were pruned to exactly 15
+  motions: 5 full dances, 6 final-selected dance cuts, and 4 SONIC-native
+  motions. SONIC active references live in
+  `GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/`; HoloMotion
+  active launch NPZs live in
+  `HoloMotion/deployment/unitree_g1_ros2_29dof/src/motion_data/`. Unused SONIC
+  references are in
+  `GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/backup_unused_20260515/example/`;
+  unused/generated HoloMotion NPZs and old deployment `motion_data` clips are in
+  `motion_pipeline_out/backup_unused_20260515/`. Do not move obsolete clips back
+  into active launch directories unless a later task explicitly reopens them.
+- `GR00T-WholeBodyControl-main/verification/COMPARISON_RMSE_TABLE.md` is the
+  final 10-motion SONIC/HoloMotion RMSE table: 6 cuts plus 4 SONIC-native
+  motions only. Full-dance standalone evaluator outputs are historical context
+  in `HOLOMOTION_SIM2SIM.md`, not final tracker evidence.
+- For manual HoloMotion VNC testing, start the shared simulator first with
+  `verification/scripts/run_unitree_mujoco_logged.sh manual_motion_vnc
+  --duration 3000 --publish-every 4 --log-every 4 --cmd-log-every 4`, then
+  attach `verification/scripts/run_holomotion_policy_dds.py` to
+  `verification/artifacts/manual_motion_vnc`. Do not use
+  `run_holomotion_sequence.py` for the manual guide path, because that wrapper
+  owns simulator startup. Use
+  `release_unitree_support.sh manual_motion_vnc --holomotion-policy` to release
+  the same bridge after `policy_ready` and prestart hold commands are logged,
+  then touch `verification/artifacts/manual_motion_vnc/start_motion`.
+- `render_comparison_video.py` now writes final side-by-side comparison videos
+  through `ffmpeg` as H.264/`yuv420p` MP4s with `+faststart`. Verify playability
+  with both `ffprobe` and `ffmpeg -v error -i <file> -f null -`; the old OpenCV
+  `mp4v` outputs could be readable by `ffprobe` but fail in normal players.

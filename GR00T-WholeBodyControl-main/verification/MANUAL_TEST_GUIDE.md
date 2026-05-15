@@ -1,10 +1,15 @@
-# SONIC Manual Test Guide
+# SONIC / HoloMotion Manual Test Guide
 
-This guide shows how to run the verified SONIC low-level deploy path by hand
-with a visible MuJoCo viewer over VNC/X11.
+This guide shows how to run the verified SONIC and HoloMotion low-level deploy
+paths by hand with a visible MuJoCo viewer over VNC/X11.
 
-Use the stock deploy binary plus the verification bridge. Do not run overlapping
-deploy or MuJoCo processes.
+Use the shared verification bridge plus the appropriate policy runner. Do not
+run overlapping deploy or MuJoCo processes.
+
+The final reviewer-facing comparison set is exactly the six dance cuts and four
+SONIC-native clips listed in `COMPARISON_RMSE_TABLE.md`. Historical full-dance
+and failed diagnostic clips remain only as backup/context; do not use them for
+the final table.
 
 ## 1. Preflight
 
@@ -19,6 +24,21 @@ If that prints anything, stop those processes first.
 
 ## 2. Motion Tracking
 
+The same simulator/release path is used for both stacks:
+
+- start the verification MuJoCo bridge;
+- start the stack-specific policy runner;
+- for SONIC, wait for `Init Done` and CONTROL;
+- for HoloMotion, wait for DDS `policy_ready` and prestart hold commands;
+- release support;
+- start motion playback.
+
+For SONIC, the policy runner is `run_deploy_logged.sh`.
+For HoloMotion manual VNC tests, the policy runner is
+`run_holomotion_policy_dds.py`. It attaches to the already-running
+`manual_motion_vnc` MuJoCo bridge; do not use `run_holomotion_sequence.py` for
+this manual flow because that wrapper starts its own simulator.
+
 Open three terminals.
 
 ### Terminal 1
@@ -29,6 +49,7 @@ Start the MuJoCo bridge and viewer:
 cd /workspace/run-sonic/GR00T-WholeBodyControl-main
 export DISPLAY=:1145
 export SONIC_INIT_REFERENCE="$PWD/gear_sonic_deploy/reference/example/macarena_001__A545_M"
+rm -f verification/artifacts/manual_motion_vnc/start_motion
 
 verification/scripts/run_unitree_mujoco_logged.sh manual_motion_vnc \
   --duration 3000 \
@@ -43,14 +64,41 @@ For the actual local `unitree_mujoco` G1 scene, add:
 
 ### Terminal 2
 
-Start deploy:
+Start SONIC deploy:
 
 ```bash
 cd /workspace/run-sonic/GR00T-WholeBodyControl-main
 verification/scripts/run_deploy_logged.sh manual_motion_vnc
 ```
 
-### Manual keys
+For HoloMotion, attach the DDS policy runner to the same `manual_motion_vnc`
+artifact directory and bridge instead:
+
+```bash
+cd /workspace/run-sonic
+export DISPLAY=:1145
+
+/workspace/run-sonic/.venv_motion/bin/python \
+  GR00T-WholeBodyControl-main/verification/scripts/run_holomotion_policy_dds.py \
+  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_holomotion_npz/macarena_001__A545_M_holomotion.npz \
+  --motion-name macarena_001__A545_M \
+  --artifact-dir /workspace/run-sonic/GR00T-WholeBodyControl-main/verification/artifacts/manual_motion_vnc \
+  --start-file /workspace/run-sonic/GR00T-WholeBodyControl-main/verification/artifacts/manual_motion_vnc/start_motion \
+  --domain 0 \
+  --interface lo \
+  --use-cuda
+```
+
+For the final squat comparison, keep Terminal 1 on `manual_motion_vnc`, change
+`SONIC_INIT_REFERENCE` to the squat reference before starting the bridge, and
+use the same HoloMotion command shape with:
+
+```bash
+  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_holomotion_npz/squat_001__A359_holomotion.npz \
+  --motion-name squat_001__A359
+```
+
+### SONIC manual keys
 
 1. Wait for `Init Done`.
 2. Press `N` once to select `macarena_001__A545_M`.
@@ -64,6 +112,30 @@ verification/scripts/release_unitree_support.sh manual_motion_vnc --settle-sleep
 ```
 
 6. Back in Terminal 2, press `T` to start the motion.
+
+### HoloMotion manual start
+
+For HoloMotion DDS, do not press SONIC keys in Terminal 2. Wait until
+`verification/artifacts/manual_motion_vnc/holomotion_sequence_events.csv`
+contains `policy_ready` and `prestart_hold_cmd_published`, then release the
+same simulator support:
+
+```bash
+cd /workspace/run-sonic/GR00T-WholeBodyControl-main
+verification/scripts/release_unitree_support.sh manual_motion_vnc \
+  --holomotion-policy \
+  --settle-sleep 1
+```
+
+After release is confirmed, start playback by touching the start file used by
+the HoloMotion policy runner:
+
+```bash
+touch verification/artifacts/manual_motion_vnc/start_motion
+```
+
+For the full comparison table and artifact names, see
+`verification/COMPARISON_RMSE_TABLE.md`.
 
 Useful motion keys:
 
@@ -97,12 +169,16 @@ For the actual local `unitree_mujoco` G1 scene, add:
 
 ### Terminal 2
 
-Start deploy:
+Start SONIC deploy:
 
 ```bash
 cd /workspace/run-sonic/GR00T-WholeBodyControl-main
 verification/scripts/run_deploy_logged.sh manual_velocity_vnc
 ```
+
+For HoloMotion, use the velocity policy runner only if the velocity model is
+the intended test target. The same bridge/release workflow applies, but the
+policy process differs.
 
 ### Manual keys
 
@@ -139,6 +215,16 @@ verification/scripts/analyze_run.py verification/artifacts/manual_velocity_vnc
 verification/scripts/collect_metrics.py verification/artifacts/manual_velocity_vnc --mode velocity
 ```
 
+For HoloMotion DDS artifacts, use:
+
+```bash
+.venv_sim/bin/python \
+  verification/scripts/analyze_run.py verification/artifacts/manual_motion_vnc
+
+/workspace/run-sonic/.venv_motion/bin/python \
+  verification/scripts/collect_holomotion_metrics.py verification/artifacts/manual_motion_vnc
+```
+
 ## 5. Notes
 
 - The verified bridge uses root-only support by default, not the old all-joint
@@ -148,3 +234,11 @@ verification/scripts/collect_metrics.py verification/artifacts/manual_velocity_v
   that older mode.
 - The SONIC baseline uses the bundled G1 43-DOF scene; the actual local
   `unitree_mujoco` G1 29-DOF scene is also supported for manual probes.
+- HoloMotion manual VNC tests use the same simulator bridge and release
+  semantics by attaching `run_holomotion_policy_dds.py` to the existing
+  `manual_motion_vnc` run. `run_holomotion_sequence.py` is only for automated
+  no-viewer evidence runs where the wrapper owns simulator startup.
+- Generated dance conversion for both SONIC and HoloMotion goes through
+  `verification/scripts/motion_preprocess.py`; keep clip selection outside the
+  converters and keep only the standard 2s neutral intro/outro inside the
+  complete-motion conversion path.

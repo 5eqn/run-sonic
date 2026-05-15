@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -193,6 +194,42 @@ def _put_label(img: np.ndarray, lines: list[str]) -> None:
         y += 21
 
 
+def _open_h264_writer(output: Path, fps: float, width: int, height: int) -> subprocess.Popen:
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "bgr24",
+        "-s:v",
+        f"{width}x{height}",
+        "-r",
+        f"{fps:.6f}",
+        "-i",
+        "-",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        str(output),
+    ]
+    try:
+        return subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    except FileNotFoundError as exc:
+        raise RuntimeError("ffmpeg is required to render playable H.264 MP4 comparison videos") from exc
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--sonic-run", type=Path, required=True)
@@ -244,14 +281,9 @@ def main() -> int:
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     frame_out = args.frame_output or args.output.with_name(args.output.stem + "_frame.png")
-    writer = cv2.VideoWriter(
-        str(args.output),
-        cv2.VideoWriter_fourcc(*"mp4v"),
-        args.fps,
-        (args.width * 2, args.height),
-    )
-    if not writer.isOpened():
-        raise RuntimeError(f"failed to open video writer: {args.output}")
+    writer = _open_h264_writer(args.output, args.fps, args.width * 2, args.height)
+    if writer.stdin is None:
+        raise RuntimeError(f"failed to open ffmpeg video writer: {args.output}")
 
     for frame_idx, t in enumerate(times):
         panels = []
@@ -276,10 +308,13 @@ def main() -> int:
             )
             panels.append(bgr)
         frame = np.concatenate(panels, axis=1)
-        writer.write(frame)
+        writer.stdin.write(frame.tobytes())
         if frame_idx == frame_count // 2:
             cv2.imwrite(str(frame_out), frame)
-    writer.release()
+    writer.stdin.close()
+    rc = writer.wait()
+    if rc != 0:
+        raise RuntimeError(f"ffmpeg exited with status {rc} while writing {args.output}")
     for renderer in renderers:
         renderer.close()
     print(args.output)

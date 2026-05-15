@@ -174,6 +174,8 @@ def main() -> int:
     artifact_dir.mkdir(parents=True, exist_ok=True)
     release_file = artifact_dir / "release_support"
     start_file = artifact_dir / "start_motion"
+    release_file.unlink(missing_ok=True)
+    start_file.unlink(missing_ok=True)
     sim_root_log = artifact_dir / "sim_root_qpos.csv"
     event_log = artifact_dir / "sequence_events.csv"
     policy_event_log = artifact_dir / "holomotion_sequence_events.csv"

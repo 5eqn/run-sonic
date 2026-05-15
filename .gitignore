@@ -21,6 +21,8 @@ GR00T-WholeBodyControl-main/verification/*
 !GR00T-WholeBodyControl-main/verification/*.md
 !GR00T-WholeBodyControl-main/verification/scripts/
 !GR00T-WholeBodyControl-main/verification/scripts/**
+!GR00T-WholeBodyControl-main/verification/backup_unused_20260515/
+!GR00T-WholeBodyControl-main/verification/backup_unused_20260515/**
 
 # never commit generated logs/videos/csvs
 GR00T-WholeBodyControl-main/verification/artifacts/

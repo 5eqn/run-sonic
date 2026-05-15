@@ -21,10 +21,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-import onnx
-import onnxruntime as ort
-from omegaconf import OmegaConf
-
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VENV_SIM_SITE = REPO_ROOT / "GR00T-WholeBodyControl-main" / ".venv_sim" / "lib" / "python3.10" / "site-packages"
@@ -32,6 +28,35 @@ UNITREE_SDK = REPO_ROOT / "GR00T-WholeBodyControl-main" / "external_dependencies
 for path in (VENV_SIM_SITE, UNITREE_SDK):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
+
+
+def ensure_cuda_library_path() -> None:
+    marker = "HOLOMOTION_POLICY_DDS_LD_READY"
+    cuda_lib_base = REPO_ROOT / ".venv_motion" / "lib" / "python3.10" / "site-packages" / "nvidia"
+    cuda_libs = [
+        cuda_lib_base / "cublas" / "lib",
+        cuda_lib_base / "cudnn" / "lib",
+        cuda_lib_base / "cuda_runtime" / "lib",
+        cuda_lib_base / "cufft" / "lib",
+        cuda_lib_base / "curand" / "lib",
+        cuda_lib_base / "cusolver" / "lib",
+        cuda_lib_base / "cusparse" / "lib",
+        cuda_lib_base / "nvtx" / "lib",
+    ]
+    existing = [p for p in os.environ.get("LD_LIBRARY_PATH", "").split(":") if p]
+    prepend = [str(p) for p in cuda_libs if p.exists() and str(p) not in existing]
+    if prepend:
+        os.environ["LD_LIBRARY_PATH"] = ":".join(prepend + existing)
+        if os.environ.get(marker) != "1":
+            os.environ[marker] = "1"
+            os.execv(sys.executable, [sys.executable, *sys.argv])
+
+
+ensure_cuda_library_path()
+
+import onnx
+import onnxruntime as ort
+from omegaconf import OmegaConf
 
 from unitree_sdk2py.core.channel import ChannelFactoryInitialize, ChannelPublisher, ChannelSubscriber
 from unitree_sdk2py.idl.default import unitree_hg_msg_dds__LowCmd_

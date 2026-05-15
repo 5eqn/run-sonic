@@ -93,6 +93,35 @@ Metrics and videos:
 
 ## Final Confirmed Runs
 
+For the final HoloMotion-vs-SONIC motion-tracking comparison requested in
+`TRACKER.md`, use `COMPARISON_RMSE_TABLE.md`. That table is intentionally
+limited to the six selected 2s+5s+2s dance cuts and four SONIC-native motions:
+
+- dance cuts: `dance_chicken_c03_neutral2s`,
+  `dance_chicken_c04_neutral2s`, `dance_phony_c01_neutral2s`,
+  `dance_phony_c03_neutral2s`, `dance_phony_c04_neutral2s`,
+  `dance_heart111_c01_neutral2s`;
+- SONIC-native: `macarena_001__A545_M`, `squat_001__A359`,
+  `forward_lunge_R_001__A359_M`, `walking_quip_360_R_002__A428`.
+
+All ten final rows use the shared Unitree MuJoCo bridge, release support before
+motion playback, have zero simulator fall warnings, zero MuJoCo resets, SONIC
+and HoloMotion RMSE below `0.2 rad`, and side-by-side MP4 evidence under
+`verification/artifacts/comparison_videos/`. The final comparison MP4s are
+H.264/`yuv420p` files with `+faststart`; `ffprobe` reads them and `ffmpeg -v
+error -i <file> -f null -` decodes them without errors.
+
+Final scripts for the comparison path:
+
+- SONIC sequence: `verification/scripts/run_motion_sequence.py`
+- HoloMotion sequence: `verification/scripts/run_holomotion_sequence.py`
+- HoloMotion DDS policy: `verification/scripts/run_holomotion_policy_dds.py`
+- Shared simulator bridge: `verification/scripts/run_unitree_mujoco_logged.sh`
+- Metrics: `verification/scripts/analyze_run.py`,
+  `verification/scripts/collect_metrics.py`,
+  `verification/scripts/collect_holomotion_metrics.py`
+- Videos: `verification/scripts/render_comparison_video.py`
+
 Use these already-generated artifacts as the current high-quality verification
 baseline:
 

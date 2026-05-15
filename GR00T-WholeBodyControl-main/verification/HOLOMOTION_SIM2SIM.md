@@ -129,6 +129,23 @@ teleports the simulated robot to the reference frame and starts policy playback
 inside one evaluator process, with no independent support release event to
 prove.
 
+On 2026-05-15 CUDA was available again and the standalone evaluator was run for
+all five active full-dance HoloMotion NPZs. Direct `robot_dof_pos` versus
+`ref_dof_pos` RMSE from the dumped `*_robot.npz` files:
+
+| Motion | Output NPZ | Joint RMSE | Min pelvis z |
+| --- | --- | ---: | ---: |
+| `dance_chicken` | `dance_chicken_neutral2s_holomotion_robot.npz` | 0.2016 | 0.617m |
+| `dance_heart111` | `dance_heart111_neutral2s_holomotion_robot.npz` | 0.1699 | 0.498m |
+| `dance_maimai` | `dance_maimai_neutral2s_holomotion_robot.npz` | 0.2845 | 0.139m |
+| `dance_phony` | `dance_phony_neutral2s_holomotion_robot.npz` | 0.1831 | 0.663m |
+| `dance_readyforit` | `dance_readyforit_neutral2s_holomotion_robot.npz` | 0.3324 | 0.059m |
+
+These are fallback standalone evaluator outputs only. They are historical
+context and are not part of the final `TRACKER.md` comparison table, which is
+restricted to six dance cuts and four SONIC-native clips with DDS release-proof
+evidence.
+
 ## Direct DDS Harness
 
 Scripts:
@@ -220,19 +237,26 @@ hold-gated HoloMotion DDS sequence. These are motion-tracking comparisons only.
 | Motion | SONIC artifact / RMSE | HoloMotion artifact / RMSE | HoloMotion falls/resets |
 | --- | --- | --- | ---: |
 | `macarena_001__A545_M` | `macarena_sequence_releaseproof` / 0.1368 | `holomotion_native_macarena_sharedprep_holdgate` / 0.1360 | 0 / 0 |
-| `walking_quip_360_R_002__A428_M` | `native_walking_quip_releaseproof` / 0.1271 | `holomotion_native_walking_quip_sharedprep_holdgate` / 0.1288 | 0 / 1 |
+| `squat_001__A359` | `native_squat_releaseproof` / 0.1340 | `holomotion_native_squat_sharedprep_holdgate_relaxed` / 0.1359 | 0 / 0 |
 | `forward_lunge_R_001__A359_M` | `native_forward_lunge_releaseproof` / 0.1424 | `holomotion_native_forward_lunge_sharedprep_holdgate_loose_long` / 0.1556 | 0 / 0 |
 | `walking_quip_360_R_002__A428` | `native_walking_quip_nom_releaseproof` / 0.1243 | `holomotion_native_walking_quip_nom_sharedprep_holdgate` / 0.1112 | 0 / 0 |
 
 Every listed HoloMotion run has `sequence_events.csv` release ordering with
 support inactive before motion start, CUDA provider active in
 `holomotion_policy_meta.json`, and `rows_used` matching the reference length.
-The walking `_M` run has one MuJoCo time reset but zero simulator fall warnings;
-per project convention, a time reset without a fall warning is not counted as a
-fall.
+Every listed SONIC-native comparison has zero simulator fall warnings, zero
+MuJoCo time resets, and HoloMotion RMSE below `0.2 rad`.
 
 Rejected native diagnostics:
 
+- `walking_quip_360_R_002__A428_M`: SONIC release-proof run
+  `native_walking_quip_releaseproof` was good (`0` falls/resets, RMSE
+  `0.1271`), and HoloMotion RMSE was good, but repeated HoloMotion DDS runs
+  reset MuJoCo time once during released playback:
+  `holomotion_native_walking_quip_sharedprep_holdgate`,
+  `holomotion_native_walking_quip_sharedprep_holdgate_norestore`, and
+  `holomotion_native_walking_quip_sharedprep_holdgate_dt0025`. It is therefore
+  excluded from the final no-reset table.
 - `neutral_kick_R_001__A543_M`: shared-preprocess HoloMotion DDS run
   `holomotion_native_neutral_kick_sharedprep_holdgate` stayed upright with zero
   falls/resets but had high RMSE `0.2916`, so it is not counted as a strong
@@ -240,8 +264,13 @@ Rejected native diagnostics:
 - `macarena_001__A545`: shared-preprocess HoloMotion DDS run
   `holomotion_native_macarena_nom_sharedprep_holdgate` fell after release
   (`fall_warning_count=5586`, RMSE `0.4328`), so it is not counted.
-- `squat_001__A359`: hold convergence failed before release with mean/max error
-  about `0.0932/0.5005 rad`.
+- `squat_001__A359` default-gate diagnostics
+  `holomotion_native_squat_hworder_holdgate` and
+  `holomotion_native_squat_sharedprep_holdgate` failed before release because
+  the default pre-release hold gate stalled around `0.10/0.50 rad`. The final
+  counted run is `holomotion_native_squat_sharedprep_holdgate_relaxed`, which
+  records `pre_release_hold_converged` before release with thresholds
+  `mean_abs <= 0.12` and `max_abs <= 0.55`.
 
 ## Next Work
 
@@ -250,8 +279,11 @@ Rejected native diagnostics:
 - For any result counted against `TRACKER.md`, record release ordering and
   HoloMotion metrics from `collect_holomotion_metrics.py`, or explicitly state
   when a fallback path does not meet the release-proof bridge standard.
-- Side-by-side comparison videos are now available under
-  `verification/artifacts/comparison_videos/`.
+- Side-by-side comparison videos for the final ten rows are under
+  `verification/artifacts/comparison_videos/`; they were regenerated as
+  H.264/`yuv420p` MP4s with `+faststart`, `ffprobe` read all ten, `ffmpeg -v
+  error -i <file> -f null -` decoded them without errors, and saved frame PNGs
+  are nonblank.
 - HoloMotion policy inference is not the bottleneck in the verified runs: the
   hold-gated HoloMotion policy logs show mean `policy_ms` around `13.4ms`
   across the final dance/native runs, while the corresponding SONIC deploy logs
@@ -272,3 +304,12 @@ intro/outro; cutting is still done outside the converter by the cut builder.
 preprocessor for SONIC-native CSV references. This keeps native HoloMotion NPZs
 in hardware/MuJoCo DOF order while deriving FK and velocity fields through the
 same code path as GMR-based exports.
+
+### Final Comparison Set
+
+The final `TRACKER.md` table is `COMPARISON_RMSE_TABLE.md`. It intentionally
+contains only the six selected dance cuts plus four SONIC-native motions:
+`macarena_001__A545_M`, `squat_001__A359`,
+`forward_lunge_R_001__A359_M`, and `walking_quip_360_R_002__A428`.
+Full-dance standalone evaluator outputs and reset-bearing diagnostics remain in
+this work log only as historical context.

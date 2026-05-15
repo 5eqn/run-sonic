@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <run_name> [--settle-sleep SEC] [--no-wait-control-start]"
+  echo "usage: $0 <run_name> [--settle-sleep SEC] [--no-wait-control-start] [--holomotion-policy]"
 }
 
 run_name="${1:-}"
@@ -14,6 +14,7 @@ shift
 
 settle_sleep=2
 wait_control_start=1
+holomotion_policy=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --settle-sleep)
@@ -21,6 +22,11 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --no-wait-control-start)
+      wait_control_start=0
+      shift
+      ;;
+    --holomotion-policy)
+      holomotion_policy=1
       wait_control_start=0
       shift
       ;;
@@ -34,28 +40,49 @@ done
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 run_dir="$repo_root/verification/artifacts/$run_name"
 deploy_log="$run_dir/deploy_console.log"
+holomotion_event_log="$run_dir/holomotion_sequence_events.csv"
 release_file="$run_dir/release_support"
 sim_log="$run_dir/sim_console.log"
 sim_root_log="$run_dir/sim_root_qpos.csv"
 
-deadline=$((SECONDS + 120))
-until [[ -f "$deploy_log" ]] && grep -q "Init Done" "$deploy_log"; do
-  if (( SECONDS >= deadline )); then
-    echo "Timed out waiting for Init Done in $deploy_log" >&2
-    exit 1
-  fi
-  sleep 0.05
-done
-
-if [[ "$wait_control_start" == "1" ]]; then
+if [[ "$holomotion_policy" == "1" ]]; then
   deadline=$((SECONDS + 120))
-  until grep -q "transitioning to CONTROL state" "$deploy_log"; do
+  until [[ -f "$holomotion_event_log" ]] && grep -q "policy_ready" "$holomotion_event_log"; do
     if (( SECONDS >= deadline )); then
-      echo "Timed out waiting for CONTROL state in $deploy_log" >&2
+      echo "Timed out waiting for policy_ready in $holomotion_event_log" >&2
       exit 1
     fi
     sleep 0.05
   done
+
+  deadline=$((SECONDS + 120))
+  until [[ -f "$holomotion_event_log" ]] && grep -q "prestart_hold_cmd_published" "$holomotion_event_log"; do
+    if (( SECONDS >= deadline )); then
+      echo "Timed out waiting for prestart hold commands in $holomotion_event_log" >&2
+      exit 1
+    fi
+    sleep 0.05
+  done
+else
+  deadline=$((SECONDS + 120))
+  until [[ -f "$deploy_log" ]] && grep -q "Init Done" "$deploy_log"; do
+    if (( SECONDS >= deadline )); then
+      echo "Timed out waiting for Init Done in $deploy_log" >&2
+      exit 1
+    fi
+    sleep 0.05
+  done
+
+  if [[ "$wait_control_start" == "1" ]]; then
+    deadline=$((SECONDS + 120))
+    until grep -q "transitioning to CONTROL state" "$deploy_log"; do
+      if (( SECONDS >= deadline )); then
+        echo "Timed out waiting for CONTROL state in $deploy_log" >&2
+        exit 1
+      fi
+      sleep 0.05
+    done
+  fi
 fi
 
 sleep "$settle_sleep"
