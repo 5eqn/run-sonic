@@ -561,3 +561,12 @@ Example workflow:
   `run_deploy_logged.sh` now assigns a per-process `--zmq-out-port` by default
   (`ZMQ_OUT_PORT` can override it), because repeated sequential runs could fail
   with `Address already in use` on the old fixed port `5557`.
+- The final same-ten local-scene comparison on
+  `unitree_mujoco/unitree_robots/g1/scene_29dof.xml` passed
+  `verification/scripts/verify_local_scene_comparison.py` on 2026-05-16.
+  Evidence videos are in
+  `GR00T-WholeBodyControl-main/verification/artifacts/comparison_videos_local_scene/`.
+  Use `verification/scripts/run_local_scene_comparison.py --resume --run-retries 4`;
+  it cleans failed run directories before retrying, uses SONIC
+  `--publish-every 3`, and applies a 0.5s post-release settle for the sensitive
+  SONIC rows only after `support_active=0` is confirmed.

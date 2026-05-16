@@ -91,6 +91,12 @@ def main() -> int:
     parser.add_argument("--startup-timeout", type=float, default=160.0)
     parser.add_argument("--playback-timeout", type=float, default=180.0)
     parser.add_argument(
+        "--post-release-playback-delay",
+        type=float,
+        default=0.0,
+        help="seconds to wait after confirmed support release before sending T",
+    )
+    parser.add_argument(
         "--allow-raw-generated-dance",
         action="store_true",
         help=(
@@ -256,6 +262,12 @@ def main() -> int:
                 wait_support_released(sim_root_log, timeout_s=30.0)
                 print("[sequence] support released")
                 log_event("support_release_confirmed")
+                if args.post_release_playback_delay > 0.0:
+                    time.sleep(args.post_release_playback_delay)
+                    log_event(
+                        "post_release_playback_delay_elapsed",
+                        f"seconds={args.post_release_playback_delay}",
+                    )
                 send_key("T", "T")
                 playback_deadline = time.monotonic() + args.playback_timeout
 

@@ -137,7 +137,7 @@ Final scripts for the comparison path:
 Local-scene rerun for the final same-ten comparison:
 
 ```bash
-.venv_sim/bin/python verification/scripts/run_local_scene_comparison.py --resume
+.venv_sim/bin/python verification/scripts/run_local_scene_comparison.py --resume --run-retries 4
 ```
 
 This uses the same ten comparison motions and the same SONIC/HoloMotion
@@ -146,7 +146,11 @@ renderer scene to
 `/workspace/run-sonic/unitree_mujoco/unitree_robots/g1/scene_29dof.xml`.
 It writes local-scene side-by-side MP4s under
 `verification/artifacts/comparison_videos_local_scene/` and validates them with
-`verification/scripts/verify_local_scene_comparison.py`.
+`verification/scripts/verify_local_scene_comparison.py`. The SONIC side uses
+`--publish-every 3` for this scene, and selected motions wait `0.5s` after
+confirmed support release before `T`; release proof still requires
+`support_active=0` before playback. The runner removes a failed run directory
+before retrying so stale CSV rows cannot contaminate timing metrics.
 
 Automation-only path details and the init-reference split are documented in
 `verification/COMPARISON_AUTOMATED_RUNBOOK.md`.

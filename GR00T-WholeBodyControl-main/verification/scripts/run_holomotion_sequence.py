@@ -78,6 +78,14 @@ def wait_policy_hold_converged(
     max_abs_threshold: float,
     timeout_s: float,
 ) -> tuple[int, float, float]:
+    def _safe_float(value: object) -> float | None:
+        if value in (None, ""):
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
     deadline = time.monotonic() + timeout_s
     last_error = "no policy log rows"
     while time.monotonic() < deadline:
@@ -86,22 +94,27 @@ def wait_policy_hold_converged(
                 rows = list(csv.DictReader(policy_log.open()))
             except (OSError, csv.Error):
                 rows = []
-            if len(rows) >= min_samples:
-                sample = rows[-min_samples:]
+            valid_rows = []
+            for row in rows:
+                target = [_safe_float(row.get(f"target_q_{i}")) for i in range(29)]
+                measured = [_safe_float(row.get(f"measured_q_{i}")) for i in range(29)]
+                if any(v is None for v in target) or any(v is None for v in measured):
+                    continue
+                valid_rows.append((target, measured))
+            if len(valid_rows) >= min_samples:
+                sample = valid_rows[-min_samples:]
                 mean_errors = []
                 max_errors = []
-                for row in sample:
-                    target = [float(row[f"target_q_{i}"]) for i in range(29)]
-                    measured = [float(row[f"measured_q_{i}"]) for i in range(29)]
+                for target, measured in sample:
                     abs_err = [abs(a - b) for a, b in zip(target, measured)]
                     mean_errors.append(sum(abs_err) / len(abs_err))
                     max_errors.append(max(abs_err))
                 mean_abs = sum(mean_errors) / len(mean_errors)
                 max_abs = max(max_errors)
                 if mean_abs <= mean_abs_threshold and max_abs <= max_abs_threshold:
-                    return len(rows), mean_abs, max_abs
+                    return len(valid_rows), mean_abs, max_abs
                 last_error = (
-                    f"samples={len(rows)} mean_abs={mean_abs:.6f} "
+                    f"samples={len(valid_rows)} mean_abs={mean_abs:.6f} "
                     f"max_abs={max_abs:.6f}"
                 )
         time.sleep(0.1)
