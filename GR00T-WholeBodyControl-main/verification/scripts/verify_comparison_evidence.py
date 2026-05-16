@@ -27,7 +27,7 @@ FINAL_ROWS = [
     },
     {
         "motion": "dance_phony_c03_neutral2s",
-        "sonic": "timesync_20260516_sonic_dance_phony_c03_neutral2s",
+        "sonic": "timesync_20260516_sonic_dance_phony_c03_isolated_rerun",
         "holo": "holomotion_phony_c03_50hz_holdgate",
     },
     {
