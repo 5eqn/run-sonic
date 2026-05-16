@@ -13,7 +13,7 @@ FINAL_ROWS = [
     {
         "motion": "dance_chicken_c03_neutral2s",
         "sonic": "timesync_20260516_sonic_dance_chicken_c03_neutral2s",
-        "holo": "holomotion_chicken_c03_50hz_holdgate",
+        "holo": "holomotion_timesync_20260516_chicken_c03",
     },
     {
         "motion": "dance_chicken_c04_neutral2s",
