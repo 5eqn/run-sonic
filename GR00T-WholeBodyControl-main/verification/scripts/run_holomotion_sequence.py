@@ -155,6 +155,11 @@ def main() -> int:
     parser.add_argument("--pre-release-hold-samples", type=int, default=20)
     parser.add_argument("--pre-release-mean-abs-threshold", type=float, default=0.08)
     parser.add_argument("--pre-release-max-abs-threshold", type=float, default=0.35)
+    parser.add_argument(
+        "--use-tensorrt",
+        action="store_true",
+        help="Run HoloMotion policy through ONNX Runtime TensorRT EP when available.",
+    )
     parser.add_argument("--allow-raw-generated-dance", action="store_true")
     args, sim_extra = parser.parse_known_args()
 
@@ -242,6 +247,8 @@ def main() -> int:
         args.interface,
         "--use-cuda",
     ]
+    if args.use_tensorrt:
+        policy_cmd.append("--use-tensorrt")
     cuda_lib_base = repo_root.parent / ".venv_motion" / "lib" / "python3.10" / "site-packages" / "nvidia"
     policy_env = os.environ.copy()
     cuda_libs = [

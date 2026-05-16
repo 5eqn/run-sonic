@@ -43,7 +43,7 @@ FINAL_ROWS = [
     {
         "motion": "macarena_001__A545_M_neutral2s",
         "sonic": "timesync_20260516_sonic_macarena_001__A545_M_neutral2s",
-        "holo": "holomotion_native_macarena_neutral2s_holdgate",
+        "holo": "holomotion_timesync_20260516_macarena_trt_hold5",
     },
     {
         "motion": "squat_001__A359_neutral2s",

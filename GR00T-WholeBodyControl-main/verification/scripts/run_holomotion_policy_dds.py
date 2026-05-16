@@ -360,9 +360,27 @@ class HoloMotionDdsPolicy:
         self.hw_to_onnx = np.asarray([self.onnx_dof_names.index(n) for n in HARDWARE_DOF_NAMES], dtype=np.int64)
         self.onnx_to_hw = np.asarray([HARDWARE_DOF_NAMES.index(n) for n in self.onnx_dof_names], dtype=np.int64)
 
+        available_providers = ort.get_available_providers()
         providers: list[object] = ["CPUExecutionProvider"]
-        if self.args.use_cuda and "CUDAExecutionProvider" in ort.get_available_providers():
-            providers = [("CUDAExecutionProvider", {"device_id": int(self.args.gpu_id)}), "CPUExecutionProvider"]
+        cuda_provider = ("CUDAExecutionProvider", {"device_id": int(self.args.gpu_id)})
+        if self.args.use_tensorrt:
+            trt_cache = self.artifact_dir / "trt_engine_cache"
+            trt_cache.mkdir(parents=True, exist_ok=True)
+            providers = [
+                (
+                    "TensorrtExecutionProvider",
+                    {
+                        "device_id": int(self.args.gpu_id),
+                        "trt_fp16_enable": True,
+                        "trt_engine_cache_enable": True,
+                        "trt_engine_cache_path": str(trt_cache),
+                    },
+                ),
+                cuda_provider,
+                "CPUExecutionProvider",
+            ]
+        elif self.args.use_cuda and "CUDAExecutionProvider" in available_providers:
+            providers = [cuda_provider, "CPUExecutionProvider"]
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = 1
         opts.inter_op_num_threads = 1
@@ -847,6 +865,11 @@ def main() -> int:
     parser.add_argument("--lowstate-timeout", type=float, default=60.0)
     parser.add_argument("--use-cuda", action="store_true", default=True)
     parser.add_argument("--no-cuda", dest="use_cuda", action="store_false")
+    parser.add_argument(
+        "--use-tensorrt",
+        action="store_true",
+        help="Prefer ONNX Runtime TensorRT EP with CUDA/CPU fallback for policy inference.",
+    )
     parser.add_argument("--gpu-id", type=int, default=0)
     parser.add_argument("--allow-raw-generated-dance", action="store_true")
     parser.add_argument(
