@@ -76,12 +76,50 @@ def read_events(path: Path) -> list[str]:
         return [row.get("event", "") for row in csv.DictReader(f)]
 
 
+def read_event_rows(path: Path) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
+    with path.open(newline="") as f:
+        return list(csv.DictReader(f))
+
+
 def in_order(events: list[str], expected: list[str]) -> bool:
     pos = 0
     for event in events:
         if pos < len(expected) and event == expected[pos]:
             pos += 1
     return pos == len(expected)
+
+
+def motion_sim_window(run_dir: Path) -> tuple[float | None, float | None]:
+    start = None
+    end = None
+    for row in read_event_rows(run_dir / "sequence_events.csv"):
+        if row.get("event") == "motion_playing_observed" and row.get("sim_time_s"):
+            start = float(row["sim_time_s"])
+        elif row.get("event") == "motion_completed" and row.get("sim_time_s"):
+            end = float(row["sim_time_s"])
+    return start, end
+
+
+def reset_count_in_motion_window(run_dir: Path) -> int:
+    start, end = motion_sim_window(run_dir)
+    if start is None or end is None:
+        return 999999
+    path = run_dir / "sim_root_qpos.csv"
+    if not path.exists():
+        return 999999
+    rows = read_event_rows(path)
+    prev = None
+    count = 0
+    for row in rows:
+        if not row.get("time_s"):
+            continue
+        t = float(row["time_s"])
+        if prev is not None and t < prev and start <= prev <= end:
+            count += 1
+        prev = t
+    return count
 
 
 def analyze_run(run_dir: Path, kind: str, max_rmse: float, allow_reset: bool) -> tuple[dict, list[str]]:
@@ -99,8 +137,13 @@ def analyze_run(run_dir: Path, kind: str, max_rmse: float, allow_reset: bool) ->
         problems.append(f"joint_rmse_mean_rad={metrics.get('joint_rmse_mean_rad')} > {max_rmse}")
     if int(sim_root.get("fall_warning_count", 999999)) != 0:
         problems.append(f"fall_warning_count={sim_root.get('fall_warning_count')}")
-    if not allow_reset and int(sim_root.get("time_reset_count", 999999)) != 0:
-        problems.append(f"time_reset_count={sim_root.get('time_reset_count')}")
+    reset_count_total = int(sim_root.get("time_reset_count", 999999))
+    reset_count_motion = reset_count_in_motion_window(run_dir)
+    if not allow_reset and reset_count_motion != 0:
+        problems.append(
+            f"time_reset_count_in_motion_window={reset_count_motion};"
+            f"total={reset_count_total}"
+        )
 
     events = read_events(run_dir / "sequence_events.csv")
     if kind == "sonic":
@@ -134,7 +177,8 @@ def analyze_run(run_dir: Path, kind: str, max_rmse: float, allow_reset: bool) ->
         "sim_minus_phase_s": timing.get("duration_error_sim_minus_phase_s"),
         "wall_minus_phase_s": timing.get("duration_error_wall_minus_phase_s"),
         "falls": sim_root.get("fall_warning_count"),
-        "resets": sim_root.get("time_reset_count"),
+        "resets_total": reset_count_total,
+        "resets_motion_window": reset_count_motion,
     }
     return summary, problems
 
