@@ -10,6 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
+import sim_time_metrics
+
 
 def _read_named_csv(path: Path) -> np.ndarray:
     return np.genfromtxt(path, delimiter=",", names=True, dtype=None, encoding="utf-8")
@@ -278,9 +280,24 @@ def collect(run_dir: Path, mode: str) -> dict:
     else:
         planned_speed = np.array([], dtype=float)
 
+    legacy_summary = {
+        "legacy_timebase": "deploy_frame_index",
+        "legacy_joint_rmse_mean_rad": float(np.mean(rmse_by_frame)),
+        "legacy_joint_rmse_median_rad": float(np.median(rmse_by_frame)),
+        "legacy_joint_rmse_p95_rad": float(np.percentile(rmse_by_frame, 95)),
+        "legacy_joint_rmse_max_rad": float(np.max(rmse_by_frame)),
+        "legacy_lower_body_rmse_mean_rad": float(np.mean(lower_rmse)),
+        "legacy_upper_body_rmse_mean_rad": float(np.mean(upper_rmse)),
+        "legacy_best_lag_samples": int(best_lag_samples),
+        "legacy_best_lag_seconds": float(best_lag_samples * sample_dt),
+        "legacy_lag_aligned_joint_rmse_mean_rad": float(best_lag_rmse),
+        "legacy_per_joint_rmse_rad": [float(x) for x in rmse_by_joint],
+    }
+
     summary = {
         "run": run_dir.name,
         "mode": mode,
+        "rmse_timebase": "deploy_frame_index",
         "rows_total": int(n),
         "rows_used": int(mask.sum()),
         "duration_s": float(used_times[-1]) if used_times.size else 0.0,
@@ -296,7 +313,36 @@ def collect(run_dir: Path, mode: str) -> dict:
         "planned_root_speed_mean_mps": float(np.mean(planned_speed)) if planned_speed.size else 0.0,
         "planned_root_speed_max_mps": float(np.max(planned_speed)) if planned_speed.size else 0.0,
         "per_joint_rmse_rad": [float(x) for x in rmse_by_joint],
+        **legacy_summary,
     }
+
+    if mode == "motion" and (run_dir / "lowcmd.csv").exists():
+        sim_time = sim_time_metrics.sim_time_tracking(
+            run_dir,
+            target_used,
+            ref_fps=50.0,
+            sample_hz=10.0,
+        )
+        summary.update(
+            {
+                "rmse_timebase": sim_time["timebase"],
+                "rows_used": sim_time["rows_used"],
+                "duration_s": sim_time["timing"]["common_rmse_duration_s"],
+                "joint_rmse_mean_rad": sim_time["joint_rmse_mean_rad"],
+                "joint_rmse_median_rad": sim_time["joint_rmse_median_rad"],
+                "joint_rmse_p95_rad": sim_time["joint_rmse_p95_rad"],
+                "joint_rmse_max_rad": sim_time["joint_rmse_max_rad"],
+                "lower_body_rmse_mean_rad": sim_time["lower_body_rmse_mean_rad"],
+                "upper_body_rmse_mean_rad": sim_time["upper_body_rmse_mean_rad"],
+                "best_time_offset_s": sim_time["best_time_offset_s"],
+                "best_time_offset_joint_rmse_mean_rad": sim_time[
+                    "best_time_offset_joint_rmse_mean_rad"
+                ],
+                "per_joint_rmse_rad": sim_time["per_joint_rmse_rad"],
+                "sim_time_sample_hz": sim_time["sample_hz"],
+                "timing_alignment": sim_time["timing"],
+            }
+        )
 
     (run_dir / "metrics_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     np.savetxt(

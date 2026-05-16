@@ -183,10 +183,7 @@ def load_replay(run_dir: Path, kind: str, label: str) -> Replay:
     sim_t_abs, q = _lowcmd_window(run_dir, start, end)
     sim_duration = float(sim_t_abs[-1] - sim_t_abs[0]) if len(sim_t_abs) > 1 else 0.0
     phase_duration, timing_source = _phase_duration(run_dir, kind, sim_duration)
-    if sim_duration > 0.0 and phase_duration > 0.0:
-        t = (sim_t_abs - sim_t_abs[0]) / sim_duration * phase_duration
-    else:
-        t = np.zeros(len(sim_t_abs), dtype=float)
+    t = sim_t_abs - sim_t_abs[0] if sim_duration > 0.0 else np.zeros(len(sim_t_abs), dtype=float)
     root = _root_at(run_dir, sim_t_abs)
     rmse, falls, resets = _metrics(run_dir)
     return Replay(
@@ -321,23 +318,26 @@ def main() -> int:
         json.dumps(
             {
                 "motion_name": args.motion_name,
+                "render_timebase": "mujoco_sim_time_seconds",
                 "sonic": {
                     "run": str(args.sonic_run),
                     "timing_source": sonic.timing_source,
                     "sim_duration_s": sonic.sim_duration,
                     "phase_duration_s": sonic.phase_duration,
-                    "sim_to_phase_scale": sonic.phase_duration / sonic.sim_duration
+                    "phase_to_sim_ratio": sonic.phase_duration / sonic.sim_duration
                     if sonic.sim_duration > 0
                     else 1.0,
+                    "duration_error_sim_minus_phase_s": sonic.sim_duration - sonic.phase_duration,
                 },
                 "holomotion": {
                     "run": str(args.holomotion_run),
                     "timing_source": holo.timing_source,
                     "sim_duration_s": holo.sim_duration,
                     "phase_duration_s": holo.phase_duration,
-                    "sim_to_phase_scale": holo.phase_duration / holo.sim_duration
+                    "phase_to_sim_ratio": holo.phase_duration / holo.sim_duration
                     if holo.sim_duration > 0
                     else 1.0,
+                    "duration_error_sim_minus_phase_s": holo.sim_duration - holo.phase_duration,
                 },
                 "render_duration_s": duration,
             },
@@ -367,7 +367,7 @@ def main() -> int:
                 [
                     f"{replay.label} | {args.motion_name}",
                     f"RMSE {replay.rmse:.4f} rad | falls {replay.falls} | resets {replay.resets}",
-                    f"phase={t:.2f}s",
+                    f"sim={t:.2f}s",
                 ],
             )
             panels.append(bgr)

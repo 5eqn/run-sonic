@@ -468,6 +468,15 @@ def main() -> None:
     parser.add_argument("--viewer-dt", type=float, default=0.02)
     parser.add_argument("--no-viewer", action="store_true")
     parser.add_argument("--time-scale", type=float, default=1.0)
+    parser.add_argument(
+        "--step-sleep-mode",
+        choices=["cumulative", "local"],
+        default="cumulative",
+        help=(
+            "cumulative keeps MuJoCo sim time aligned to wall time and catches "
+            "up after loop overhead; local preserves the old per-step sleep."
+        ),
+    )
     parser.add_argument("--duration", type=float, default=0.0)
     parser.add_argument("--no-precontrol-hold", action="store_true")
     parser.add_argument("--support-height", type=float, default=0.750)
@@ -564,6 +573,7 @@ def main() -> None:
                     *[f"ctrl_{i}" for i in range(29)],
                     *[f"measured_q_{i}" for i in range(29)],
                     *[f"measured_dq_{i}" for i in range(29)],
+                    "wall_time_s",
                 ]
             )
 
@@ -590,6 +600,7 @@ def main() -> None:
                     "cmd_received",
                     "support_active",
                     "wall_step_s",
+                    "wall_time_s",
                 ]
             )
 
@@ -605,6 +616,9 @@ def main() -> None:
             thread.start()
 
             start_wall = time.perf_counter()
+            start_sim = float(data.time)
+            sync_wall = start_wall
+            sync_sim = start_sim
             first_cmd_wall: float | None = None
             support_released = args.no_precontrol_hold
             support_root_qpos = data.qpos[:7].copy()
@@ -640,6 +654,8 @@ def main() -> None:
                     )
                     if not support_released and (should_release_for_cmd or should_release_for_file):
                         support_released = True
+                        sync_wall = time.perf_counter()
+                        sync_sim = float(data.time)
                         reason = "release file" if should_release_for_file else "lowcmd delay"
                         print(f"[unitree_mujoco] pre-control support released by {reason}")
                     support_active = not support_released
@@ -664,6 +680,7 @@ def main() -> None:
                         bridge.publish()
                     row = None
                     if step % args.log_every == 0:
+                        row_wall = time.time()
                         row = [
                             step,
                             f"{data.time:.9f}",
@@ -673,6 +690,7 @@ def main() -> None:
                             int(bridge.received_cmd),
                             int(support_active),
                             f"{time.perf_counter() - step_start:.9f}",
+                            f"{row_wall:.9f}",
                         ]
                     if (
                         cmd_writer is not None
@@ -698,6 +716,7 @@ def main() -> None:
                                     ],
                                     *[f"{v:.9f}" for v in bridge.body_q()],
                                     *[f"{v:.9f}" for v in bridge.body_dq()],
+                                    f"{time.time():.9f}",
                                 ]
                             )
                 if row is not None:
@@ -724,7 +743,11 @@ def main() -> None:
                 if args.duration > 0 and now - start_wall >= args.duration:
                     stop_event.set()
 
-                sleep_s = args.simulate_dt / max(args.time_scale, 1e-6) - (time.perf_counter() - step_start)
+                if args.step_sleep_mode == "cumulative":
+                    target_wall = sync_wall + (float(data.time) - sync_sim) / max(args.time_scale, 1e-6)
+                    sleep_s = target_wall - time.perf_counter()
+                else:
+                    sleep_s = args.simulate_dt / max(args.time_scale, 1e-6) - (time.perf_counter() - step_start)
                 if sleep_s > 0:
                     time.sleep(sleep_s)
     finally:

@@ -474,13 +474,18 @@ Example workflow:
 - For manual HoloMotion VNC testing, start the shared simulator first with
   `verification/scripts/run_unitree_mujoco_logged.sh manual_motion_vnc
   --duration 3000 --publish-every 4 --log-every 4 --cmd-log-every 4`, then
-  attach `verification/scripts/run_holomotion_policy_dds.py` to
-  `verification/artifacts/manual_motion_vnc`. Do not use
-  `run_holomotion_sequence.py` for the manual guide path, because that wrapper
-  owns simulator startup. Use
-  `release_unitree_support.sh manual_motion_vnc --holomotion-policy` to release
-  the same bridge after `policy_ready` and prestart hold commands are logged,
-  then touch `verification/artifacts/manual_motion_vnc/start_motion`.
+  attach `verification/scripts/run_holomotion_policy_logged.sh manual_motion_vnc`.
+  Do not use `run_holomotion_sequence.py` for the manual guide path, because
+  that wrapper owns simulator startup. HoloMotion manual keys now mirror SONIC:
+  `N/P` select, `]` enters CONTROL/hold without Enter, and `T` starts playback.
+  Stock HoloMotion/SONIC idle CONTROL is continuous command streaming, not a
+  one-shot arm. The direct DDS runner therefore publishes the stock HoloMotion
+  YAML `MOVE_TO_DEFAULT` pose/gains every idle frame, and
+  `release_unitree_support.sh --holomotion-policy` waits for 20 idle hold rows
+  before release. `holomotion_squat_control_release_hold5_stockidle2` verified
+  CONTROL then release with no `T`: 48.38s released, zero falls/resets, root z
+  0.7498-0.7534m. Automated regression `holomotion_squat_stockidle_regression`
+  passed with zero falls/resets and HoloMotion RMSE 0.1334.
 - `render_comparison_video.py` now writes final side-by-side comparison videos
   through `ffmpeg` as H.264/`yuv420p` MP4s with `+faststart`. Verify playability
   with both `ffprobe` and `ffmpeg -v error -i <file> -f null -`; the old OpenCV
@@ -511,3 +516,35 @@ Example workflow:
   `macarena_001__A545_M_neutral2s` repeatedly had MuJoCo time resets despite
   zero fall warnings and RMSE about 0.137, including a `--simulate-dt 0.0025`
   diagnostic; do not count it as no-reset final evidence until fixed.
+- Strict timing semantics for comparison evidence: phase time is the clip/policy
+  clock (`(frames - 1) / fps`), wall time is real elapsed host time, and sim
+  time is MuJoCo `data.time`. For valid motion comparison, a 12.50s clip must
+  consume about 12.50s wall and 12.50s MuJoCo sim time; otherwise frame-index
+  RMSE can hide playback-rate bugs. `verification/scripts/sim_time_metrics.py`
+  is the shared metric helper; it samples measured joints from `lowcmd.csv` on
+  MuJoCo sim time at 10Hz and keeps old frame-index values under `legacy_*`.
+  Require `timing_alignment.phase_wall_sim_aligned_50ms=true` before treating a
+  run as strict comparison evidence.
+- Timing proof artifacts from 2026-05-16: old
+  `native_squat_neutral2s_releaseproof` is intentionally invalid under the new
+  check (`phase=12.50s`, wall about `12.504s`, sim about `9.54s`, sim-time RMSE
+  about `0.507` vs legacy `0.112`). Corrected SONIC proof
+  `native_squat_timesync_log10_probe` passes (`phase=12.50s`, wall/sim about
+  `12.513s`, sim-time RMSE about `0.108`). Corrected HoloMotion proof
+  `holomotion_squat_timesync_phaseclock_probe` passes when using the policy
+  frame clock (`phase=12.50s`, wall/sim about `12.493s`, sim-time RMSE about
+  `0.129`, CUDA provider active).
+- HoloMotion timing root cause: the DDS policy runner was advancing frames only
+  when the LowState counter changed, so DDS receive jitter stretched a 12.50s
+  clip to about `13.045s` even with CUDA inference around 13ms. The runner now
+  advances on its own cumulative 50Hz phase clock using the latest available
+  LowState; this keeps policy phase, wall, and MuJoCo sim time aligned.
+- MuJoCo bridge timing fix: `run_unitree_mujoco_logged.py` uses cumulative
+  wall/sim synchronization by default and resets the sync anchor when root
+  support is released. Use `--publish-every 4 --log-every 20 --cmd-log-every 20`
+  for strict timing comparison runs: physics remains 200Hz, DDS publish is
+  50Hz, and logging is 10Hz to avoid starving the bridge.
+- SONIC deploy no-viewer automation still creates a ZMQ debug output socket.
+  `run_deploy_logged.sh` now assigns a per-process `--zmq-out-port` by default
+  (`ZMQ_OUT_PORT` can override it), because repeated sequential runs could fail
+  with `Address already in use` on the old fixed port `5557`.

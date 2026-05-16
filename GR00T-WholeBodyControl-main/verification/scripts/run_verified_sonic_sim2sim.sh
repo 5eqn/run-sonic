@@ -16,7 +16,7 @@ velocity_run="${2:-velocity_walk_fastbridge_review}"
 init_reference="$repo_root/gear_sonic_deploy/reference/example/macarena_001__A545_M"
 
 python_bin="$repo_root/.venv_sim/bin/python"
-common_sim_args=(--publish-every 4 --log-every 4 --cmd-log-every 4)
+common_sim_args=(--publish-every 4 --log-every 20 --cmd-log-every 20)
 
 "$python_bin" verification/scripts/run_motion_sequence.py "$motion_run" \
   --duration 240 \

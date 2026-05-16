@@ -10,6 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
+import sim_time_metrics
+
 
 def _read_json(path: Path) -> dict:
     return json.loads(path.read_text())
@@ -156,6 +158,15 @@ def collect(run_dir: Path, motion_npz: Path | None = None) -> dict:
     per_joint = np.sqrt(np.mean(err * err, axis=0))
     best_lag_samples, best_lag_rmse = _best_lag(q, target, min(25, max(0, n // 4)))
 
+    sim_time = None
+    if (run_dir / "lowcmd.csv").exists():
+        sim_time = sim_time_metrics.sim_time_tracking(
+            run_dir,
+            ref,
+            ref_fps=float(motion_meta["motion_fps"]),
+            sample_hz=10.0,
+        )
+
     with (run_dir / "joint_rmse_curve.csv").open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["sample", "time_s", "joint_rmse", "lower_body_rmse", "upper_body_rmse"])
@@ -173,11 +184,26 @@ def collect(run_dir: Path, motion_npz: Path | None = None) -> dict:
         },
     )
 
-    return {
+    legacy_summary = {
+        "legacy_timebase": "policy_frame_index",
+        "legacy_joint_rmse_mean_rad": float(np.mean(rmse_by_frame)),
+        "legacy_joint_rmse_median_rad": float(np.median(rmse_by_frame)),
+        "legacy_joint_rmse_p95_rad": float(np.percentile(rmse_by_frame, 95)),
+        "legacy_joint_rmse_max_rad": float(np.max(rmse_by_frame)),
+        "legacy_lower_body_rmse_mean_rad": float(np.mean(lower_rmse)),
+        "legacy_upper_body_rmse_mean_rad": float(np.mean(upper_rmse)),
+        "legacy_best_lag_samples": int(best_lag_samples),
+        "legacy_best_lag_seconds": float(best_lag_samples / float(motion_meta["motion_fps"])),
+        "legacy_lag_aligned_joint_rmse_mean_rad": float(best_lag_rmse),
+        "legacy_per_joint_rmse_rad": [float(x) for x in per_joint],
+    }
+
+    summary = {
         "run": run_dir.name,
         "mode": "holomotion_motion",
         "motion_npz": str(motion_npz),
         "motion_key": motion_meta.get("motion_key"),
+        "rmse_timebase": "policy_frame_index",
         "rows_total": len(rows),
         "rows_used": int(n),
         "duration_s": float((n - 1) / float(motion_meta["motion_fps"])) if n > 1 else 0.0,
@@ -193,7 +219,30 @@ def collect(run_dir: Path, motion_npz: Path | None = None) -> dict:
         "per_joint_rmse_rad": [float(x) for x in per_joint],
         "release_order": _release_order(run_dir / "sequence_events.csv"),
         "providers": meta.get("providers"),
+        **legacy_summary,
     }
+    if sim_time is not None:
+        summary.update(
+            {
+                "rmse_timebase": sim_time["timebase"],
+                "rows_used": sim_time["rows_used"],
+                "duration_s": sim_time["timing"]["common_rmse_duration_s"],
+                "joint_rmse_mean_rad": sim_time["joint_rmse_mean_rad"],
+                "joint_rmse_median_rad": sim_time["joint_rmse_median_rad"],
+                "joint_rmse_p95_rad": sim_time["joint_rmse_p95_rad"],
+                "joint_rmse_max_rad": sim_time["joint_rmse_max_rad"],
+                "lower_body_rmse_mean_rad": sim_time["lower_body_rmse_mean_rad"],
+                "upper_body_rmse_mean_rad": sim_time["upper_body_rmse_mean_rad"],
+                "best_time_offset_s": sim_time["best_time_offset_s"],
+                "best_time_offset_joint_rmse_mean_rad": sim_time[
+                    "best_time_offset_joint_rmse_mean_rad"
+                ],
+                "per_joint_rmse_rad": sim_time["per_joint_rmse_rad"],
+                "sim_time_sample_hz": sim_time["sample_hz"],
+                "timing_alignment": sim_time["timing"],
+            }
+        )
+    return summary
 
 
 def main() -> None:

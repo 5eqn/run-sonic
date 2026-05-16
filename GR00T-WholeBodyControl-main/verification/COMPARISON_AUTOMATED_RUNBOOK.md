@@ -24,7 +24,7 @@ verification/scripts/run_motion_sequence.py \
   --no-viewer \
   --motion-name squat_001__A359_neutral2s \
   --init-reference "$PWD/gear_sonic_deploy/reference/example/squat_001__A359_neutral2s" \
-  --publish-every 4 --log-every 4 --cmd-log-every 4
+  --publish-every 4 --log-every 20 --cmd-log-every 20
 ```
 
 `SONIC_INIT_REFERENCE` is a simulator-bridge seed for the held support pose.
@@ -52,7 +52,7 @@ cd /workspace/run-sonic/GR00T-WholeBodyControl-main
   --init-reference /workspace/run-sonic/GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example/squat_001__A359_neutral2s \
   --duration 45 --no-viewer \
   --startup-timeout 120 --playback-timeout 120 \
-  --publish-every 4 --log-every 4 --cmd-log-every 4
+  --publish-every 4 --log-every 20 --cmd-log-every 20
 ```
 
 Again, `SONIC_INIT_REFERENCE` only seeds the simulator bridge. The HoloMotion
@@ -77,26 +77,41 @@ no-reset final evidence until that reset cause is fixed.
 - `run_holomotion_sequence.py` is for automated no-viewer evidence runs only;
   it owns simulator startup.
 
+## Timing and RMSE
+
+Strict comparison evidence uses three clocks:
+
+- phase time: the clip/policy clock, normally `(frames - 1) / fps`;
+- wall time: host elapsed time between motion start and completion;
+- sim time: MuJoCo `data.time` from the bridge logs.
+
+For a valid run, these three durations must match within the metric gate
+(`phase_wall_sim_aligned_50ms=true`). If a 12.50s clip consumes only 9.54s of
+MuJoCo sim time, the policy/simulator path played the clip at the wrong rate
+even if frame-index RMSE looks good.
+
+`collect_metrics.py` and `collect_holomotion_metrics.py` now use
+`sim_time_metrics.py` when `lowcmd.csv` is present. The headline RMSE samples
+measured joints on MuJoCo sim time at 10Hz and compares against the reference
+at the same phase time; the old frame-index calculation is retained under
+`legacy_*` fields. The helper also reports the best phase offset search.
+
+Use `--publish-every 4 --log-every 20 --cmd-log-every 20` for strict timing
+runs. This keeps physics at 200Hz, DDS publishing at 50Hz, and logs at 10Hz.
+
 ## Video interpretation
 
 The comparison MP4s are post-run log replays, not live camera captures. They
-show the recorded root/joint trajectory reconstructed into MuJoCo. For
-both stacks, the renderer uses the simulator bridge `lowcmd.csv` measured
-joint columns and interpolates `sim_root_qpos.csv` root poses at those same
-sim-time rows. That keeps root and joints physically coherent; the older
-HoloMotion policy-log replay path could visually desync joints and root pose,
-making otherwise stable runs look like the feet were striking below the floor.
+show the recorded root/joint trajectory reconstructed into MuJoCo. For both
+stacks, the renderer uses the simulator bridge `lowcmd.csv` measured joint
+columns and interpolates `sim_root_qpos.csv` root poses at those same sim-time
+rows. That keeps root and joints physically coherent.
 
-The side-by-side playback clock is motion phase, not raw MuJoCo sim time.
-SONIC phase duration comes from `csv/motion_playing.csv`; HoloMotion phase
-duration comes from `holomotion_policy_log.csv` `policy_frame` at the policy
-rate. This matters because the logged simulator windows do not always progress
-at policy playback speed. For example, the corrected `squat_001__A359` video
-uses a SONIC sim window of `6.34s` for an `8.459968s` deploy playback and a
-HoloMotion sim window of `8.60s` for an `8.46s` policy playback. Rendering raw
-sim seconds made HoloMotion look about `0.5-1s` late relative to SONIC. Each
-regenerated MP4 now has a matching `*_side_by_side_timing.json` sidecar with
-the sim duration, phase duration, and scale used for each panel.
+The side-by-side playback clock is raw MuJoCo sim seconds. Do not rescale a
+bad run's sim window to match clip phase time; that hides the exact speed bug
+the comparison is meant to detect. Each regenerated MP4 has a matching
+`*_side_by_side_timing.json` sidecar with phase duration, sim duration,
+duration error, and the source used for each panel.
 
 ## Joint-order audit
 

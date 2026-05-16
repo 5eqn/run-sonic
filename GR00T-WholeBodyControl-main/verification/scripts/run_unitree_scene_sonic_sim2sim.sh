@@ -21,8 +21,8 @@ python_bin="$repo_root/.venv_sim/bin/python"
 common_sim_args=(
   --scene "$unitree_scene"
   --publish-every 4
-  --log-every 4
-  --cmd-log-every 4
+  --log-every 20
+  --cmd-log-every 20
 )
 
 "$python_bin" verification/scripts/run_motion_sequence.py "$motion_run" \
