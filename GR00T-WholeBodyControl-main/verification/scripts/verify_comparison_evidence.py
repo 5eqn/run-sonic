@@ -53,7 +53,7 @@ FINAL_ROWS = [
     {
         "motion": "forward_lunge_R_001__A359_M_neutral2s",
         "sonic": "timesync_20260516_sonic_forward_lunge_R_001__A359_M_neutral2s",
-        "holo": "holomotion_native_forward_lunge_neutral2s_holdgate",
+        "holo": "holomotion_timesync_20260516_forward_lunge",
     },
     {
         "motion": "walking_quip_360_R_002__A428_neutral2s",
