@@ -57,7 +57,7 @@ FINAL_ROWS = [
     },
     {
         "motion": "walking_quip_360_R_002__A428_neutral2s",
-        "sonic": "timesync_20260516_sonic_walking_quip_360_R_002__A428_neutral2s",
+        "sonic": "timesync_20260516_sonic_walking_quip_isolated_rerun",
         "holo": "holomotion_native_walking_quip_neutral2s_holdgate",
     },
 ]
