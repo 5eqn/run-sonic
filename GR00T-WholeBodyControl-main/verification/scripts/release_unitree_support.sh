@@ -41,11 +41,23 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 run_dir="$repo_root/verification/artifacts/$run_name"
 deploy_log="$run_dir/deploy_console.log"
 holomotion_event_log="$run_dir/holomotion_sequence_events.csv"
+holomotion_control_file="$run_dir/control_started"
+holomotion_policy_log="$run_dir/holomotion_policy_log.csv"
 release_file="$run_dir/release_support"
 sim_log="$run_dir/sim_console.log"
 sim_root_log="$run_dir/sim_root_qpos.csv"
 
 if [[ "$holomotion_policy" == "1" ]]; then
+  deadline=$((SECONDS + 120))
+  until [[ -f "$holomotion_control_file" ]] || \
+        { [[ -f "$holomotion_event_log" ]] && grep -q "control_file_touched" "$holomotion_event_log"; }; do
+    if (( SECONDS >= deadline )); then
+      echo "Timed out waiting for HoloMotion CONTROL marker in $holomotion_control_file" >&2
+      exit 1
+    fi
+    sleep 0.05
+  done
+
   deadline=$((SECONDS + 120))
   until [[ -f "$holomotion_event_log" ]] && grep -q "policy_ready" "$holomotion_event_log"; do
     if (( SECONDS >= deadline )); then
@@ -59,6 +71,16 @@ if [[ "$holomotion_policy" == "1" ]]; then
   until [[ -f "$holomotion_event_log" ]] && grep -q "prestart_hold_cmd_published" "$holomotion_event_log"; do
     if (( SECONDS >= deadline )); then
       echo "Timed out waiting for prestart hold commands in $holomotion_event_log" >&2
+      exit 1
+    fi
+    sleep 0.05
+  done
+
+  deadline=$((SECONDS + 120))
+  until [[ -f "$holomotion_policy_log" ]] && \
+        awk -F, 'NR > 1 && $3 == -1 { count += 1 } END { exit !(count >= 20) }' "$holomotion_policy_log"; do
+    if (( SECONDS >= deadline )); then
+      echo "Timed out waiting for 20 HoloMotion idle hold command rows in $holomotion_policy_log" >&2
       exit 1
     fi
     sleep 0.05

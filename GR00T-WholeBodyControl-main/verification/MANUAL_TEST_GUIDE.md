@@ -29,13 +29,13 @@ The same simulator/release path is used for both stacks:
 - start the verification MuJoCo bridge;
 - start the stack-specific policy runner;
 - for SONIC, wait for `Init Done` and CONTROL;
-- for HoloMotion, wait for DDS `policy_ready` and prestart hold commands;
+- for HoloMotion, press `]` to enter its manual CONTROL/hold phase;
 - release support;
 - start motion playback.
 
 For SONIC, the policy runner is `run_deploy_logged.sh`.
 For HoloMotion manual VNC tests, the policy runner is
-`run_holomotion_policy_dds.py`. It attaches to the already-running
+`run_holomotion_policy_logged.sh`. It attaches to the already-running
 `manual_motion_vnc` MuJoCo bridge; do not use `run_holomotion_sequence.py` for
 this manual flow because that wrapper starts its own simulator.
 
@@ -49,12 +49,19 @@ Start the MuJoCo bridge and viewer:
 cd /workspace/run-sonic/GR00T-WholeBodyControl-main
 export DISPLAY=:1145
 export SONIC_INIT_REFERENCE="$PWD/gear_sonic_deploy/reference/example/squat_001__A359_neutral2s"
-rm -f verification/artifacts/manual_motion_vnc/start_motion
+rm -f verification/artifacts/manual_motion_vnc/start_motion \
+  verification/artifacts/manual_motion_vnc/control_started
 
 verification/scripts/run_unitree_mujoco_logged.sh manual_motion_vnc \
   --duration 3000 \
   --publish-every 4 --log-every 4 --cmd-log-every 4
 ```
+
+`SONIC_INIT_REFERENCE` seeds the root-supported simulator with the first pose of
+the selected reference before support is released. This matters for both SONIC
+and HoloMotion manual tracking: the held robot can settle under the same initial
+joint targets the policy will command instead of starting from a generic stand
+pose and taking a large step-change at release.
 
 For the actual local `unitree_mujoco` G1 scene, add:
 
@@ -72,30 +79,12 @@ verification/scripts/run_deploy_logged.sh manual_motion_vnc
 ```
 
 For HoloMotion, attach the DDS policy runner to the same `manual_motion_vnc`
-artifact directory and bridge instead:
+artifact directory and bridge instead. This launch only starts the HoloMotion
+policy process; it does not start a second simulator:
 
 ```bash
-cd /workspace/run-sonic
-export DISPLAY=:1145
-
-/workspace/run-sonic/.venv_motion/bin/python \
-  GR00T-WholeBodyControl-main/verification/scripts/run_holomotion_policy_dds.py \
-  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_neutral2s/holomotion_npz/squat_001__A359_neutral2s_holomotion.npz \
-  --motion-name squat_001__A359_neutral2s \
-  --artifact-dir /workspace/run-sonic/GR00T-WholeBodyControl-main/verification/artifacts/manual_motion_vnc \
-  --start-file /workspace/run-sonic/GR00T-WholeBodyControl-main/verification/artifacts/manual_motion_vnc/start_motion \
-  --domain 0 \
-  --interface lo \
-  --use-cuda
-```
-
-For the walking comparison, keep Terminal 1 on `manual_motion_vnc`, change
-`SONIC_INIT_REFERENCE` to the walking neutral2s reference before starting the
-bridge, and use the same HoloMotion command shape with:
-
-```bash
-  --motion-npz /workspace/run-sonic/motion_pipeline_out/sonic_native_neutral2s/holomotion_npz/walking_quip_360_R_002__A428_neutral2s_holomotion.npz \
-  --motion-name walking_quip_360_R_002__A428_neutral2s
+cd /workspace/run-sonic/GR00T-WholeBodyControl-main
+verification/scripts/run_holomotion_policy_logged.sh manual_motion_vnc
 ```
 
 ### SONIC manual keys
@@ -116,10 +105,18 @@ verification/scripts/release_unitree_support.sh manual_motion_vnc --settle-sleep
 
 ### HoloMotion manual start
 
-For HoloMotion DDS, do not press SONIC keys in Terminal 2. Wait until
-`verification/artifacts/manual_motion_vnc/holomotion_sequence_events.csv`
-contains `policy_ready` and `prestart_hold_cmd_published`, then release the
-same simulator support:
+For HoloMotion DDS, the default motion is selected by the launch command, and
+`N`/`P` can select another active HoloMotion NPZ before or after CONTROL. If
+you change motion, restart Terminal 1 with a matching `SONIC_INIT_REFERENCE`
+when you need strict first-frame/root initialization. The manual control keys
+match the SONIC release order:
+
+1. Optionally press `N`/`P` to select the motion, then press `]` to arm the
+   HoloMotion CONTROL/hold phase.
+2. Wait until `verification/artifacts/manual_motion_vnc/holomotion_sequence_events.csv`
+   contains `control_file_touched`, `policy_ready`, and
+   `prestart_hold_cmd_published`.
+3. Release the same simulator support:
 
 ```bash
 cd /workspace/run-sonic/GR00T-WholeBodyControl-main
@@ -128,12 +125,10 @@ verification/scripts/release_unitree_support.sh manual_motion_vnc \
   --settle-sleep 1
 ```
 
-After release is confirmed, start playback by touching the start file used by
-the HoloMotion policy runner:
+4. Back in Terminal 2, press `T` to start the motion.
 
-```bash
-touch verification/artifacts/manual_motion_vnc/start_motion
-```
+After a motion completes, HoloMotion stays in CONTROL/hold mode at frame 0
+instead of exiting. Press `N`/`P` to select another motion or `T` to replay.
 
 For the full comparison table and artifact names, see
 `verification/COMPARISON_RMSE_TABLE.md`.
@@ -240,7 +235,7 @@ For HoloMotion DDS artifacts, use:
 - The SONIC baseline uses the bundled G1 43-DOF scene; the actual local
   `unitree_mujoco` G1 29-DOF scene is also supported for manual probes.
 - HoloMotion manual VNC tests use the same simulator bridge and release
-  semantics by attaching `run_holomotion_policy_dds.py` to the existing
+  semantics by attaching `run_holomotion_policy_logged.sh` to the existing
   `manual_motion_vnc` run. `run_holomotion_sequence.py` is only for automated
   no-viewer evidence runs where the wrapper owns simulator startup.
 - Generated dance conversion for both SONIC and HoloMotion goes through

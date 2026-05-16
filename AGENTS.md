@@ -23,14 +23,12 @@ Example workflow:
 
 ## SONIC Sim2Sim Notes
 
-- For future SONIC verification work, start with
-  `GR00T-WholeBodyControl-main/verification/AUDIT.md` and
-  `GR00T-WholeBodyControl-main/verification/README.md`. `AUDIT.md` maps the
-  original goal to concrete evidence, while `README.md` gives the rerun
-  commands, final metrics, artifact locations, and debugging conclusions.
-- `GR00T-WholeBodyControl-main/verification/GLOSSARY.md` summarizes the major
-  terms, scripts, artifact directories, and what was done across the full
-  verification goal.
+- For future SONIC/HoloMotion verification work, start with
+  `GR00T-WholeBodyControl-main/verification/TIMING_AND_CLOCKS.md`,
+  `GR00T-WholeBodyControl-main/verification/README.md`, and
+  `GR00T-WholeBodyControl-main/verification/COMPARISON_RMSE_TABLE.md`.
+  Older broad audit/glossary notes were moved to
+  `GR00T-WholeBodyControl-main/verification/backup_docs_20260516/`.
 - `GR00T-WholeBodyControl-main/verification/MANUAL_TEST_GUIDE.md` is the
   entrypoint for manual VNC/X11 testing of motion tracking and velocity
   tracking with interactive deploy keyboard control.
@@ -349,8 +347,9 @@ Example workflow:
   `joint_rmse_mean_rad=0.4635`;
   `dance_phony_footlock_neutral2s_releaseproof` had 2597 fall warnings and
   `joint_rmse_mean_rad=0.4874`.
-- HoloMotion verification notes live in
-  `GR00T-WholeBodyControl-main/verification/HOLOMOTION_SIM2SIM.md`. In the
+- Archived HoloMotion verification notes live in
+  `GR00T-WholeBodyControl-main/verification/backup_docs_20260516/HOLOMOTION_SIM2SIM.md`.
+  In the
   2026-05-14 shell, CUDA is healthy but ROS2 is not exposed (`ros2` missing,
   `/opt/ros/humble/setup.bash` absent), so stock HoloMotion ROS2 deploy cannot
   be launched without installing/exposing ROS2. The HoloMotion models are
@@ -398,8 +397,8 @@ Example workflow:
   `GR00T-WholeBodyControl-main/gear_sonic_deploy/reference/example`, matching
   HoloMotion NPZs are under `motion_pipeline_out/dance_cut_clips/holomotion_npz`,
   and the manifest is `motion_pipeline_out/dance_cut_clips/manifest.json`.
-  Documentation is in
-  `GR00T-WholeBodyControl-main/verification/DANCE_CUT_CLIPS.md`.
+  Archived documentation is in
+  `GR00T-WholeBodyControl-main/verification/backup_docs_20260516/DANCE_CUT_CLIPS.md`.
 - SONIC release-proof cut-clip evidence now exists for all six final cuts.
   Every valid run has `control_state_observed`, `release_file_touched`,
   `support_release_confirmed` with `support_active=0`, then `sent_key_T` and
@@ -470,7 +469,7 @@ Example workflow:
 - `GR00T-WholeBodyControl-main/verification/COMPARISON_RMSE_TABLE.md` is the
   final 10-motion SONIC/HoloMotion RMSE table: 6 cuts plus 4 SONIC-native
   motions only. Full-dance standalone evaluator outputs are historical context
-  in `HOLOMOTION_SIM2SIM.md`, not final tracker evidence.
+  in `backup_docs_20260516/HOLOMOTION_SIM2SIM.md`, not final tracker evidence.
 - For manual HoloMotion VNC testing, start the shared simulator first with
   `verification/scripts/run_unitree_mujoco_logged.sh manual_motion_vnc
   --duration 3000 --publish-every 4 --log-every 4 --cmd-log-every 4`, then
