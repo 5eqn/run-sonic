@@ -14,6 +14,8 @@ import cv2
 import mujoco
 import numpy as np
 
+import sim_time_metrics
+
 
 BODY_JOINT_NAMES = [
     "left_hip_pitch_joint",
@@ -71,10 +73,29 @@ def _read_named(path: Path) -> np.ndarray:
     return np.genfromtxt(path, delimiter=",", names=True, dtype=None, encoding="utf-8")
 
 
-def _event_times(run_dir: Path) -> tuple[float | None, float | None]:
+def _window_bounds(run_dir: Path) -> tuple[float | None, float | None, str]:
+    window = sim_time_metrics.motion_window(run_dir)
+    source = str(window.get("source", "unknown"))
+    lowcmd_path = run_dir / "lowcmd.csv"
+    if lowcmd_path.exists():
+        lowcmd = _read_named(lowcmd_path)
+        names = set(lowcmd.dtype.names or ())
+        if (
+            isinstance(window.get("wall_time_s_start"), float)
+            and isinstance(window.get("wall_time_s_end"), float)
+            and {"wall_time_s", "time_s"}.issubset(names)
+        ):
+            wall = np.asarray(lowcmd["wall_time_s"], dtype=float)
+            sim = np.asarray(lowcmd["time_s"], dtype=float)
+            start = float(np.interp(float(window["wall_time_s_start"]), wall, sim))
+            end = float(np.interp(float(window["wall_time_s_end"]), wall, sim))
+            return start, end, f"{source} + lowcmd.csv:wall_time_s"
+        if isinstance(window.get("sim_time_s_start"), float) and isinstance(window.get("sim_time_s_end"), float):
+            return float(window["sim_time_s_start"]), float(window["sim_time_s_end"]), source
+
     path = run_dir / "sequence_events.csv"
     if not path.exists():
-        return None, None
+        return None, None, source
     start = None
     end = None
     for row in _read_csv_dicts(path):
@@ -82,7 +103,7 @@ def _event_times(run_dir: Path) -> tuple[float | None, float | None]:
             start = float(row["sim_time_s"])
         if row.get("event") == "motion_completed" and row.get("sim_time_s"):
             end = float(row["sim_time_s"])
-    return start, end
+    return start, end, "sequence_events.csv"
 
 
 def _root_at(run_dir: Path, out_t_abs: np.ndarray) -> np.ndarray:
@@ -105,6 +126,7 @@ def _root_at(run_dir: Path, out_t_abs: np.ndarray) -> np.ndarray:
 def _lowcmd_window(run_dir: Path, start: float | None, end: float | None) -> tuple[np.ndarray, np.ndarray]:
     lowcmd = _read_named(run_dir / "lowcmd.csv")
     t = np.asarray(lowcmd["time_s"], dtype=float)
+    q_all = np.column_stack([lowcmd[f"measured_q_{i}"] for i in range(29)]).astype(float)
     mask = np.ones(len(t), dtype=bool)
     if start is not None:
         mask &= t >= start
@@ -116,8 +138,13 @@ def _lowcmd_window(run_dir: Path, start: float | None, end: float | None) -> tup
         )
     if not mask.any():
         mask = np.ones(len(t), dtype=bool)
-    q = np.column_stack([lowcmd[f"measured_q_{i}"] for i in range(29)]).astype(float)
-    return t[mask], q[mask]
+    t_used = t[mask]
+    q_used = q_all[mask]
+    if start is not None and end is not None and len(t) > 1:
+        interior = t_used[(t_used > start) & (t_used < end)]
+        t_used = np.unique(np.concatenate([[start], interior, [end]])).astype(float)
+        q_used = _interp(t, q_all, t_used)
+    return t_used, q_used
 
 
 def _sonic_phase_duration(run_dir: Path) -> tuple[float | None, str]:
@@ -156,6 +183,13 @@ def _holomotion_phase_duration(run_dir: Path) -> tuple[float | None, str]:
 
 
 def _phase_duration(run_dir: Path, kind: str, fallback: float) -> tuple[float, str]:
+    metrics_path = run_dir / "metrics_summary.json"
+    if metrics_path.exists():
+        metrics = json.loads(metrics_path.read_text())
+        timing = metrics.get("timing_alignment") or {}
+        phase_duration = timing.get("phase_duration_s")
+        if isinstance(phase_duration, (int, float)) and phase_duration > 0.0:
+            return float(phase_duration), "metrics_summary.json:timing_alignment.phase_duration_s"
     if kind == "sonic":
         duration, source = _sonic_phase_duration(run_dir)
     elif kind == "holomotion":
@@ -179,7 +213,7 @@ def _metrics(run_dir: Path) -> tuple[float, int, int]:
 
 
 def load_replay(run_dir: Path, kind: str, label: str) -> Replay:
-    start, end = _event_times(run_dir)
+    start, end, window_source = _window_bounds(run_dir)
     sim_t_abs, q = _lowcmd_window(run_dir, start, end)
     sim_duration = float(sim_t_abs[-1] - sim_t_abs[0]) if len(sim_t_abs) > 1 else 0.0
     phase_duration, timing_source = _phase_duration(run_dir, kind, sim_duration)
@@ -196,7 +230,7 @@ def load_replay(run_dir: Path, kind: str, label: str) -> Replay:
         resets=resets,
         sim_duration=sim_duration,
         phase_duration=phase_duration,
-        timing_source=timing_source,
+        timing_source=f"{timing_source}; window={window_source}",
     )
 
 

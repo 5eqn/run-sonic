@@ -539,11 +539,25 @@ Example workflow:
   clip to about `13.045s` even with CUDA inference around 13ms. The runner now
   advances on its own cumulative 50Hz phase clock using the latest available
   LowState; this keeps policy phase, wall, and MuJoCo sim time aligned.
+- For long HoloMotion clips, CUDA ONNX Runtime can still miss the 50Hz phase
+  clock during expensive motion segments. The invalid macarena hold5 probe ran
+  about `46.3Hz`, had 13557 fall warnings, resets, and failed timing. The valid
+  final macarena proof is `holomotion_timesync_20260516_macarena_trt_hold5`
+  with `--use-tensorrt`: active loop about `50.03Hz`, providers
+  `TensorrtExecutionProvider`, `CUDAExecutionProvider`, `CPUExecutionProvider`,
+  zero falls/resets, sim-time RMSE `0.1368`, and phase/wall/sim aligned within
+  50ms.
 - MuJoCo bridge timing fix: `run_unitree_mujoco_logged.py` uses cumulative
   wall/sim synchronization by default and resets the sync anchor when root
   support is released. Use `--publish-every 4 --log-every 20 --cmd-log-every 20`
   for strict timing comparison runs: physics remains 200Hz, DDS publish is
   50Hz, and logging is 10Hz to avoid starving the bridge.
+- `render_comparison_video.py` now uses the same wall-stamped motion window as
+  `sim_time_metrics.py`, samples measured joints from `lowcmd.csv`, and samples
+  root from `sim_root_qpos.csv` at those MuJoCo sim rows. Current final
+  comparison video sidecars all have sim-minus-phase error below 50ms; do not
+  use old sidecars with `sim_to_phase_scale` around `1.2` or `0.8` as final
+  evidence.
 - SONIC deploy no-viewer automation still creates a ZMQ debug output socket.
   `run_deploy_logged.sh` now assigns a per-process `--zmq-out-port` by default
   (`ZMQ_OUT_PORT` can override it), because repeated sequential runs could fail

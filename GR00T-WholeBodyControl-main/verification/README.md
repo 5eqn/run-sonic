@@ -109,17 +109,18 @@ neutral intro/outro clips for both SONIC and HoloMotion:
   `walking_quip_360_R_002__A428_neutral2s`.
 
 All ten current rows use the shared Unitree MuJoCo bridge, release support
-before motion playback, have zero simulator fall warnings, SONIC and
-HoloMotion RMSE below `0.2 rad`, and side-by-side MP4 evidence under
-`verification/artifacts/comparison_videos/`. The final comparison MP4s are
-H.264/`yuv420p` files with `+faststart`; `ffprobe` reads them and `ffmpeg -v
-error -i <file> -f null -` decodes them without errors.
+before motion playback, have zero simulator fall warnings, zero playback-window
+resets, SONIC and HoloMotion RMSE below `0.2 rad`, and
+`timing_alignment.phase_wall_sim_aligned_50ms=true`. The final comparison MP4s
+under `verification/artifacts/comparison_videos/` are H.264/`yuv420p` files
+with `+faststart`; `ffprobe` reads them and `ffmpeg -v error -i <file> -f
+null -` decodes them without errors. Their timing sidecars also show
+sim-minus-phase error below `50 ms` for both panels.
 
-Current caveat: `macarena_001__A545_M_neutral2s` HoloMotion DDS has repeatable
-MuJoCo time resets despite valid release order, zero fall warnings, and low
-RMSE. Same-command rerun and `--simulate-dt 0.0025` diagnostics reproduced the
-reset, so do not treat that row as no-reset final evidence until fixed. The
-other three SONIC-native neutral2s HoloMotion rows have zero falls/resets.
+The final long HoloMotion macarena run is
+`holomotion_timesync_20260516_macarena_trt_hold5`. It uses ONNX Runtime
+TensorRT plus CUDA fallback; the prior CUDA-only macarena timing probe ran at
+about `46.3 Hz` during the active window and failed the strict clock gate.
 
 Final scripts for the comparison path:
 
@@ -131,6 +132,7 @@ Final scripts for the comparison path:
   `verification/scripts/collect_metrics.py`,
   `verification/scripts/collect_holomotion_metrics.py`
 - Videos: `verification/scripts/render_comparison_video.py`
+- Strict verifier: `verification/scripts/verify_comparison_evidence.py`
 
 Automation-only path details and the init-reference split are documented in
 `verification/COMPARISON_AUTOMATED_RUNBOOK.md`.

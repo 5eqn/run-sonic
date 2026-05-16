@@ -15,29 +15,32 @@ fallbacks. Each HoloMotion artifact has `sequence_events.csv` with
 `motion_playing_observed` in that order. Each SONIC artifact has the analogous
 CONTROL/release/`T` ordering.
 
-| Group | Motion | SONIC Artifact | SONIC RMSE | SONIC Falls/Resets | HoloMotion Artifact | HoloMotion RMSE | HoloMotion Falls/Resets | Comparison MP4 |
+| Group | Motion | SONIC Artifact | SONIC RMSE | SONIC Falls/Playback Resets | HoloMotion Artifact | HoloMotion RMSE | HoloMotion Falls/Playback Resets | Comparison MP4 |
 | --- | --- | --- | ---: | ---: | --- | ---: | ---: | --- |
-| `cut` | `dance_chicken_c03_neutral2s` | `dance_chicken_c03_neutral2s_releaseproof` | 0.1648 | 0/0 | `holomotion_chicken_c03_50hz_holdgate` | 0.1572 | 0/0 | `comparison_videos/dance_chicken_c03_neutral2s_side_by_side.mp4` |
-| `cut` | `dance_chicken_c04_neutral2s` | `dance_chicken_c04_neutral2s_releaseproof` | 0.1758 | 0/0 | `holomotion_chicken_c04_50hz_holdgate` | 0.1460 | 0/0 | `comparison_videos/dance_chicken_c04_neutral2s_side_by_side.mp4` |
-| `cut` | `dance_phony_c01_neutral2s` | `dance_phony_c01_neutral2s_sharedprep_releaseproof` | 0.1247 | 0/0 | `holomotion_phony_c01_sharedprep_50hz_holdgate` | 0.1322 | 0/0 | `comparison_videos/dance_phony_c01_neutral2s_side_by_side.mp4` |
-| `cut` | `dance_phony_c03_neutral2s` | `dance_phony_c03_neutral2s_releaseproof` | 0.1086 | 0/0 | `holomotion_phony_c03_50hz_holdgate` | 0.1328 | 0/0 | `comparison_videos/dance_phony_c03_neutral2s_side_by_side.mp4` |
-| `cut` | `dance_phony_c04_neutral2s` | `dance_phony_c04_neutral2s_releaseproof` | 0.1377 | 0/0 | `holomotion_phony_c04_50hz_holdgate` | 0.1559 | 0/0 | `comparison_videos/dance_phony_c04_neutral2s_side_by_side.mp4` |
-| `cut` | `dance_heart111_c01_neutral2s` | `dance_heart111_c01_neutral2s_sharedprep_releaseproof` | 0.1254 | 0/0 | `holomotion_heart111_c01_sharedprep_50hz_holdgate` | 0.1438 | 0/0 | `comparison_videos/dance_heart111_c01_neutral2s_side_by_side.mp4` |
-| `sonic_native` | `macarena_001__A545_M_neutral2s` | `native_macarena_neutral2s_releaseproof` | 0.1305 | 0/0 | `holomotion_native_macarena_neutral2s_holdgate` | 0.1371 | 0/2 | `comparison_videos/macarena_001__A545_M_neutral2s_side_by_side.mp4` |
-| `sonic_native` | `squat_001__A359_neutral2s` | `native_squat_neutral2s_releaseproof` | 0.1120 | 0/0 | `holomotion_native_squat_neutral2s_holdgate` | 0.1317 | 0/0 | `comparison_videos/squat_001__A359_neutral2s_side_by_side.mp4` |
-| `sonic_native` | `forward_lunge_R_001__A359_M_neutral2s` | `native_forward_lunge_neutral2s_releaseproof` | 0.1150 | 0/0 | `holomotion_native_forward_lunge_neutral2s_holdgate` | 0.1481 | 0/0 | `comparison_videos/forward_lunge_R_001__A359_M_neutral2s_side_by_side.mp4` |
-| `sonic_native` | `walking_quip_360_R_002__A428_neutral2s` | `native_walking_quip_neutral2s_releaseproof` | 0.1149 | 0/0 | `holomotion_native_walking_quip_neutral2s_holdgate` | 0.1079 | 0/0 | `comparison_videos/walking_quip_360_R_002__A428_neutral2s_side_by_side.mp4` |
+| `cut` | `dance_chicken_c03_neutral2s` | `timesync_20260516_sonic_dance_chicken_c03_neutral2s` | 0.1534 | 0/0 | `holomotion_timesync_20260516_chicken_c03` | 0.1445 | 0/0 | `comparison_videos/dance_chicken_c03_neutral2s_side_by_side.mp4` |
+| `cut` | `dance_chicken_c04_neutral2s` | `timesync_20260516_sonic_dance_chicken_c04_neutral2s` | 0.1731 | 0/0 | `holomotion_timesync_20260516_chicken_c04` | 0.1373 | 0/0 | `comparison_videos/dance_chicken_c04_neutral2s_side_by_side.mp4` |
+| `cut` | `dance_phony_c01_neutral2s` | `timesync_20260516_sonic_dance_phony_c01_neutral2s` | 0.1295 | 0/0 | `holomotion_timesync_20260516_phony_c01` | 0.1321 | 0/0 | `comparison_videos/dance_phony_c01_neutral2s_side_by_side.mp4` |
+| `cut` | `dance_phony_c03_neutral2s` | `timesync_20260516_sonic_dance_phony_c03_isolated_rerun` | 0.1027 | 0/0 | `holomotion_timesync_20260516_phony_c03` | 0.1297 | 0/0 | `comparison_videos/dance_phony_c03_neutral2s_side_by_side.mp4` |
+| `cut` | `dance_phony_c04_neutral2s` | `timesync_20260516_sonic_dance_phony_c04_neutral2s` | 0.1252 | 0/0 | `holomotion_timesync_20260516_phony_c04` | 0.1510 | 0/0 | `comparison_videos/dance_phony_c04_neutral2s_side_by_side.mp4` |
+| `cut` | `dance_heart111_c01_neutral2s` | `timesync_20260516_sonic_dance_heart111_c01_isolated_rerun` | 0.1110 | 0/0 | `holomotion_timesync_20260516_heart111_c01_hold5` | 0.1528 | 0/0 | `comparison_videos/dance_heart111_c01_neutral2s_side_by_side.mp4` |
+| `sonic_native` | `macarena_001__A545_M_neutral2s` | `timesync_20260516_sonic_macarena_001__A545_M_neutral2s` | 0.1226 | 0/0 | `holomotion_timesync_20260516_macarena_trt_hold5` | 0.1368 | 0/0 | `comparison_videos/macarena_001__A545_M_neutral2s_side_by_side.mp4` |
+| `sonic_native` | `squat_001__A359_neutral2s` | `timesync_20260516_sonic_squat_isolated_confirm` | 0.1077 | 0/0 | `holomotion_squat_timesync_phaseclock_probe` | 0.1294 | 0/0 | `comparison_videos/squat_001__A359_neutral2s_side_by_side.mp4` |
+| `sonic_native` | `forward_lunge_R_001__A359_M_neutral2s` | `timesync_20260516_sonic_forward_lunge_R_001__A359_M_neutral2s` | 0.1070 | 0/0 | `holomotion_timesync_20260516_forward_lunge` | 0.1401 | 0/0 | `comparison_videos/forward_lunge_R_001__A359_M_neutral2s_side_by_side.mp4` |
+| `sonic_native` | `walking_quip_360_R_002__A428_neutral2s` | `timesync_20260516_sonic_walking_quip_isolated_rerun` | 0.1004 | 0/0 | `holomotion_timesync_20260516_walking_quip` | 0.1086 | 0/0 | `comparison_videos/walking_quip_360_R_002__A428_neutral2s_side_by_side.mp4` |
 
 Notes:
 
 - All ten rows have SONIC RMSE below `0.2 rad`, HoloMotion RMSE below
-  `0.2 rad`, and zero simulator fall warnings.
-- The three non-macarena SONIC-native neutral2s HoloMotion rows also have zero
-  MuJoCo time resets. `macarena_001__A545_M_neutral2s` is retained as a
-  reset-bearing diagnostic row: the HoloMotion run has valid release order,
-  zero fall warnings, and low RMSE, but `time_reset_count=2`. A same-command
-  rerun and a `--simulate-dt 0.0025` diagnostic reproduced time resets, so this
-  row is not no-reset final evidence.
+  `0.2 rad`, zero simulator fall warnings, zero playback-window resets, and
+  `timing_alignment.phase_wall_sim_aligned_50ms=true`.
+- The long HoloMotion macarena row now uses TensorRT
+  (`holomotion_timesync_20260516_macarena_trt_hold5`), because the CUDA-only
+  timing probe ran the active policy loop at about `46.3 Hz` and failed the
+  strict clock gate. TensorRT reduced the active loop to about `50.03 Hz`, with
+  `phase=31.52s`, wall/sim about `31.50s`, zero falls/resets, and RMSE `0.1368`.
+- `timesync_20260516_sonic_dance_chicken_c03_neutral2s` has one MuJoCo time
+  reset after playback; `verify_comparison_evidence.py` checks reset count
+  inside the motion window and reports `resets_motion_window=0`.
 - `walking_quip_360_R_002__A428_M` is rejected for the final table even though
   RMSE was good: repeated HoloMotion DDS reruns reset MuJoCo time once during
   playback (`holomotion_native_walking_quip_sharedprep_holdgate`,
@@ -52,21 +55,17 @@ Video integrity check:
 - All ten current side-by-side MP4s were regenerated with H.264 video,
   `yuv420p` pixel format, `+faststart`, `1280x480`, and `30 fps`.
 - Both panels are rendered from simulator bridge `lowcmd.csv` measured joints
-  and `sim_root_qpos.csv` root poses sampled at the same sim-time rows. They
-  are then replayed on motion phase time: SONIC uses `csv/motion_playing.csv`
-  playback duration, HoloMotion uses `holomotion_policy_log.csv` `policy_frame`
-  duration. The old raw-sim-time replay made HoloMotion appear about `0.5-1s`
-  late because SONIC and HoloMotion simulator windows ran at different
-  sim-time-to-policy-time ratios.
+  and `sim_root_qpos.csv` root poses sampled at the same MuJoCo sim rows. The
+  replay window is the same wall-stamped motion window used by
+  `sim_time_metrics.py`; every `*_side_by_side_timing.json` sidecar now shows
+  sim-minus-phase error below `50 ms` for both panels.
 - Each MP4 has a matching `*_side_by_side_timing.json` sidecar recording the
   timing source, sim duration, phase duration, and scale used for each panel.
 - `ffprobe` successfully read all ten MP4s and `ffmpeg -v error -i
   <file> -f null -` decoded them without errors.
 - The ten saved `*_side_by_side_frame.png` images have nonblank pixel variance.
-- `dance_phony_c03_neutral2s_side_by_side_frame.png`,
-  `forward_lunge_R_001__A359_M_neutral2s_side_by_side_frame.png`, and
-  `squat_001__A359_neutral2s_side_by_side_frame.png` were manually inspected and show
-  both robots visible in frame with feet on the floor.
+- `macarena_001__A545_M_neutral2s_side_by_side_frame.png` was manually
+  inspected and shows both robots visible in frame with feet on the floor.
 
 Joint-order check:
 

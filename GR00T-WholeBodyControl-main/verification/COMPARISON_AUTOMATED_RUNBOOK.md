@@ -98,6 +98,8 @@ at the same phase time; the old frame-index calculation is retained under
 
 Use `--publish-every 4 --log-every 20 --cmd-log-every 20` for strict timing
 runs. This keeps physics at 200Hz, DDS publishing at 50Hz, and logs at 10Hz.
+Use `--use-tensorrt` for long HoloMotion clips when the CUDA ONNX Runtime path
+cannot hold the 50Hz phase clock; the final macarena proof uses TensorRT.
 
 ## Video interpretation
 
@@ -107,11 +109,13 @@ stacks, the renderer uses the simulator bridge `lowcmd.csv` measured joint
 columns and interpolates `sim_root_qpos.csv` root poses at those same sim-time
 rows. That keeps root and joints physically coherent.
 
-The side-by-side playback clock is raw MuJoCo sim seconds. Do not rescale a
-bad run's sim window to match clip phase time; that hides the exact speed bug
-the comparison is meant to detect. Each regenerated MP4 has a matching
+The side-by-side playback clock is MuJoCo sim seconds inside the same
+wall-stamped motion window used by `sim_time_metrics.py`. Do not rescale a bad
+run's sim window to match clip phase time; that hides the exact speed bug the
+comparison is meant to detect. Each regenerated MP4 has a matching
 `*_side_by_side_timing.json` sidecar with phase duration, sim duration,
-duration error, and the source used for each panel.
+duration error, and the source used for each panel. A final video is valid only
+when those sidecars also stay within the 50ms timing gate.
 
 ## Joint-order audit
 
